@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Como manter a Central</title>
+<meta name="description" content="Para quem cuida da Central no dia a dia, sem saber programar. Texto e imagem mudam pela própria Central, que guarda tudo na planilha. O código só muda para consertar defeito.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;family=Ubuntu+Mono:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --foco: #e82cb4; --degrau: rgba(0,24,48,.28);
+  --fundo: #00284d; --elevado: #e7edf4; --cartao: #fdfdfd; --fio: #e3e9ef;
+  --borda: #b3c4d5; --borda-forte: #6f8398;
+  --texto: #0a1f38; --texto2: #3b4b5e; --texto3: #4a5a6d; --titulo: #00427b; --link: #005fb2;
+  --marca: #005fb2; --marca-escura: #00427b; --rosa-marca: #a52381; --sobre-marca: #fdfdfd;
+  --rosa-texto: #a52381; --rosa-claro: #fde6f6;
+  --sf-texto: #fdfdfd; --sf-texto2: #dbe8f5; --sf-texto3: #a9c8e8; --sf-titulo: #fdfdfd; --sf-link: #9fd0ff;
+  --sf-borda: #1f4a73; --sf-borda-forte: #6d93ba; --ct-titulo: #00427b;
+  --envelope: repeating-linear-gradient(135deg,#005fb2 0 10px,#fdfdfd 10px 13px,#a52381 13px 23px,#fdfdfd 23px 26px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --degrau: rgba(0,0,0,.5);
+    --fundo: #05090f; --elevado: #141e2b; --cartao: #0c141e; --fio: #1b2735;
+    --borda: #243243; --borda-forte: #4f6a87;
+    --texto: #c6d0db; --texto2: #a6b3c1; --texto3: #8e9cac; --titulo: #9dbad6; --link: #6e9fcf;
+    --marca: #1f5d96; --marca-escura: #123b60; --rosa-marca: #86226b; --sobre-marca: #e3eaf2;
+    --rosa-texto: #dc8cc3; --rosa-claro: #28111f;
+    --sf-texto: #c6d0db; --sf-texto2: #a6b3c1; --sf-texto3: #8e9cac; --sf-titulo: #9dbad6; --sf-link: #6e9fcf;
+    --sf-borda: #243243; --sf-borda-forte: #4f6a87; --ct-titulo: #9dbad6;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 60px; }
+body { margin: 0; background: var(--fundo); color: var(--sf-texto); font: 15px/1.55 'Ubuntu', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--rosa-claro); color: var(--rosa-texto); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; border-radius: 6px; }
+code { font-family: 'Ubuntu Mono', monospace; font-weight: 700; padding: 0 4px; border-radius: 4px; background: var(--elevado); overflow-wrap: anywhere; }
+
+/* faixa de topo lisa, como a da Central: listra de envelope em cima, hamster à direita */
+.faixa { position: relative; overflow: hidden; background: var(--fundo); border-bottom: 1px solid var(--sf-borda); color: var(--sobre-marca); }
+.faixa::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--envelope); }
+.faixa-in { position: relative; max-width: 860px; margin: 0 auto; min-height: 122px; padding: 20px 132px 16px 16px; display: flex; flex-direction: column; justify-content: center; }
+.faixa .rotulo { font-size: 12px; font-weight: 700; color: var(--sf-texto); }
+.faixa h1 { margin: 2px 0 0; font-size: 20px; line-height: 1.15; color: var(--sf-titulo); text-wrap: balance; }
+.hamster { position: absolute; right: -14px; bottom: 0; width: 152px; height: 122px; image-rendering: pixelated; pointer-events: none; }
+
+main { max-width: 860px; margin: 0 auto; padding: 16px 12px 8px; }
+.intro { margin: 0 4px 12px; max-width: 65ch; font-size: 14px; color: var(--sf-texto2); }
+.botao { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin: 0 0 20px; padding: 0 20px; border: 2px solid var(--marca-escura); border-radius: 8px; background: var(--marca); color: var(--sobre-marca); font-weight: 700; text-decoration: none; box-shadow: 0 3px 0 var(--marca-escura); }
+.botao:active { transform: translateY(3px); box-shadow: none; }
+
+/* abas: as mesmas pastas da Central; a aberta é a ficha clara com a linha rosa em cima */
+.segmentado { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 8px 2px 0; background: var(--fundo); border-bottom: 2px solid var(--sf-borda-forte); }
+.segmentado a { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--sf-borda); border-bottom: 0; border-radius: 6px 6px 0 0; color: var(--sf-texto2); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.segmentado a:hover { color: var(--sf-texto); }
+.aba { scroll-margin-top: 60px; margin-bottom: 20px; }
+.aba > h2 { margin: 24px 4px 8px; font-size: 18px; color: var(--sf-titulo); }
+
+/* conteúdo da aba: uma lista clara, um item por assunto, separados por um fio */
+.lista { background: var(--cartao); color: var(--texto); border-radius: 0 0 8px 8px; overflow: hidden; }
+.item { padding: 14px 16px 16px; scroll-margin-top: 60px; }
+.item + .item { border-top: 1px solid var(--fio); }
+.item:target { box-shadow: inset 3px 0 0 var(--rosa-texto); }
+.item.topo { background: var(--elevado); }
+h3 { margin: 0 0 6px; font-size: 16px; line-height: 1.3; color: var(--titulo); }
+p { margin: 6px 0 0; max-width: 70ch; }
+.item > :first-child { margin-top: 0; }
+.item b { color: var(--titulo); }
+ol, ul { margin: 6px 0 0; padding-left: 22px; }
+li { margin: 4px 0; }
+ul li::marker { color: var(--rosa-texto); }
+ol li::marker { color: var(--titulo); font-weight: 700; }
+
+/* tabela: vira lista de duas linhas no celular */
+.tabela { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 14px; }
+.tabela th { text-align: left; font-size: 12px; color: var(--texto2); padding: 6px 8px; border-bottom: 2px solid var(--borda-forte); }
+.tabela td { padding: 8px; border-bottom: 1px solid var(--fio); vertical-align: top; }
+.tabela tr:last-child td { border-bottom: 0; }
+.tabela td:first-child { font-weight: 700; width: 42%; }
+@media (max-width: 560px) {
+  .tabela thead { display: none; }
+  .tabela, .tabela tbody, .tabela tr, .tabela td { display: block; width: auto; }
+  .tabela tr { padding: 8px 0; border-bottom: 1px solid var(--fio); }
+  .tabela tr:last-child { border-bottom: 0; }
+  .tabela td, .tabela td:first-child { padding: 2px 0; border: 0; width: auto; }
+  .tabela td[data-r]::before { content: attr(data-r) ": "; font-weight: 700; color: var(--texto3); }
+}
+footer { text-align: center; color: var(--sf-texto3); font-size: 12px; padding: 4px 16px 24px; }
+
+@media (min-width: 721px) {
+  .faixa-in { min-height: 150px; padding: 28px 210px 22px 24px; }
+  .faixa h1 { font-size: 30px; }
+  .hamster { right: 24px; }
+  main { padding-top: 24px; }
+}
+@media (max-width: 420px) { .segmentado a { padding: 0 6px; font-size: 13px; } }
+@supports selector(:has(*)) {
+  .aba { display: none; }
+  .aba > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .aba:target, .aba:has(:target), main:not(:has(.aba:target, .aba :target)) .aba:first-of-type { display: block; }
+  main:has(#central:target, #central :target) .segmentado a[href="#central"], main:has(#planilha:target, #planilha :target) .segmentado a[href="#planilha"], main:has(#erros:target, #erros :target) .segmentado a[href="#erros"], main:has(#ajuda:target, #ajuda :target) .segmentado a[href="#ajuda"], main:not(:has(.aba:target, .aba :target)) .segmentado a:first-child { background: var(--cartao); color: var(--ct-titulo); border-color: var(--cartao); box-shadow: inset 0 3px 0 var(--rosa-marca); }
+}
+</style>
+</head>
+<body>
+<!-- Gerado por ferramentas/guia.py a partir de docs/COMO-MANTER.md. Não edite à mão. -->
+<header class="faixa">
+  <div class="faixa-in">
+    <span class="rotulo">Setor de Relações Comunicativas</span>
+    <h1>Como manter a Central</h1>
+  </div>
+  <img class="hamster" src="https://i.imgur.com/kxxzGJK.png" width="152" height="122" alt="">
+</header>
+<main>
+<p class="intro">Para quem cuida da Central no dia a dia, sem saber programar. Texto e imagem mudam pela própria Central, que guarda tudo na planilha. O código só muda para consertar defeito.</p>
+<a class="botao" href="https://www.policiarcc.com/h471-ins-src-central" target="_top">Abrir a Central do SRC</a>
+<nav class="segmentado" aria-label="Partes do guia">
+  <a href="#central">Pela Central</a>
+  <a href="#planilha">Pela planilha</a>
+  <a href="#erros">Deu erro</a>
+  <a href="#ajuda">Pedir ajuda</a>
+</nav>
+<section class="aba" id="central">
+<h2>Pela Central</h2>
+<div class="lista">
+  <div class="item topo">
+    <p>Abra a Central pelo fórum, logado. Tudo o que você grava fica na aba Histórico da planilha, com o seu nick.</p>
+    <p>Cada aba da Central aparece para um papel:</p>
+    <ul>
+      <li><b>Liderança:</b> só a liderança.</li>
+      <li><b>Supervisão:</b> Secretário e liderança.</li>
+      <li><b>RH:</b> só o Ministério dos INS.</li>
+      <li><b>Agora, Escala e Mais:</b> todo mundo.</li>
+    </ul>
+    <p>Os quadros que editam a função (texto, modelo da MP e fundo da arte) aparecem só para a liderança e para o Ministério com papel em Liderança &gt; Acessos.</p>
+  </div>
+  <article class="item" id="catalogo">
+    <h3>Funções da escala</h3>
+    <p><b>Onde:</b> Liderança &gt; Funções e textos. Cada função tem um cartão.</p>
+    <ul>
+      <li><b>Prazo:</b> escolha o dia em <b>Prazo</b>, do 1º ao 7º dia do período. Vale a partir da próxima escala montada.</li>
+      <li><b>Tipo:</b> <b>Tornar fixa</b> (toda semana), <b>Tornar quinzenal</b> (só na semana em que a meta fecha; pede a quarta-feira) ou <b>Tornar única</b> (só quando você marcar).</li>
+      <li><b>Tirar:</b> toque em <b>Remover</b> e confirme. Ordens já publicadas não mudam.</li>
+      <li><b>Nova:</b> no topo, <b>Adicionar função</b>. Preencha Função, Área, Cargo, Tipo e Prazo e toque em <b>Adicionar</b>.</li>
+    </ul>
+    <p>Peso e supervisor padrão ficam na aba <a href="#pesos">Pesos</a> da planilha.</p>
+  </article>
+  <article class="item" id="acessos">
+    <h3>Acessos e chaves</h3>
+    <p><b>Onde:</b> Liderança &gt; Acessos.</p>
+    <ul>
+      <li><b>Dar papel:</b> nick, número do perfil (<b>Buscar no fórum</b> ajuda) e papel: Ministério, Liderança, Designer ou Secretário. Toque em <b>Adicionar</b>.</li>
+      <li><b>Tirar papel:</b> <b>Remover</b> na linha da pessoa. Ninguém remove o próprio nick, e sempre fica ao menos uma liderança.</li>
+      <li><b>Chave:</b> <b>Gerar chave</b> cria, <b>Gerar chave nova</b> troca uma perdida ou vazada, <b>Chave para um membro</b> serve quem não tem papel. Mande cada chave por MP só para o dono.</li>
+    </ul>
+  </article>
+  <article class="item" id="cobranca">
+    <h3>Cobrança</h3>
+    <p><b>Onde:</b> Liderança &gt; Cobrança.</p>
+    <p>A tela diz se a cobrança está desligada, em teste ou ligada. <b>Rodar a cobrança agora</b> faz uma rodada fora de hora, em até 5 minutos. Ligar e desligar é na aba <a href="#configuracao">Configuração</a> da planilha.</p>
+  </article>
+  <article class="item" id="admitir">
+    <h3>Admitir analista</h3>
+    <p><b>Onde:</b> Supervisão &gt; Admitir.</p>
+    <p>Preencha Nick, Número do perfil e Data de entrada (até 30 dias à frente) e toque em <b>Admitir</b>. Errou? <b>Desfazer</b> na mesma linha.</p>
+  </article>
+  <article class="item" id="rh">
+    <h3>Promoções, projetos e RH</h3>
+    <p><b>Onde:</b> Mais &gt; Promoções e projetos. O Ministério abre pela aba <b>RH</b>.</p>
+    <p>Salvam aqui a liderança, o Ministério com papel em Acessos e quem é Ministro ou Estagiário na listagem dos INS. Esse último grupo só mexe nos promovidos, nos projetos e nos modelos do RH.</p>
+    <ol>
+      <li>Preencha os promovidos e os projetos aprovados da semana. Não houve? Marque <b>Ninguém nesta semana</b>.</li>
+      <li>Para várias linhas de uma vez, use <b>Colar lista</b> e <b>Preencher</b>.</li>
+      <li>Toque em <b>Salvar</b>.</li>
+      <li>Para mudar uma mensagem do RH, abra <b>Editar modelo</b> embaixo dela e toque em <b>Salvar modelo</b>.</li>
+    </ol>
+  </article>
+  <article class="item" id="modelo-mp">
+    <h3>Modelo da MP</h3>
+    <p><b>Onde:</b> Liderança &gt; Funções e textos, <b>Editar modelo da MP</b> no cartão. A função abre no passo <b>Enviar a MP</b>. Também dá pela função em <b>Agora</b>. Quem é do RH só pela listagem dos INS não vê o quadro.</p>
+    <p>Mude <b>Assunto</b> e <b>Modelo</b> e toque em <b>Salvar modelo</b>. Estes marcadores viram outra coisa no envio:</p>
+    <ul>
+      <li><code>{periodo}</code>: o período da semana.</li>
+      <li><code>{nick}</code>: quem fez a função.</li>
+      <li><code>{ordem}</code>: o número da ordem.</li>
+      <li><code>{promovidos}</code> e parecidos: o que o RH preencheu em Promoções e projetos.</li>
+      <li><code>{USERNAME}</code>: fica como está, e o fórum troca pelo nick de quem recebe.</li>
+    </ul>
+    <p>Enquanto ninguém confirmar o modelo, a função mostra o aviso <b>Modelo provisório</b>.</p>
+  </article>
+  <article class="item" id="texto">
+    <h3>Texto da função</h3>
+    <p><b>Onde:</b> Liderança &gt; Funções e textos, <b>Editar texto</b> no cartão. A função abre no passo <b>Como fazer</b>. Também dá pela função em <b>Agora</b> ou <b>Escala</b>. A aba <b>Manual</b> só mostra o texto.</p>
+    <p>O quadro diz se o texto é o padrão ou um salvo, e por quem. Dá para mudar <b>Prazo</b>, <b>Onde postar</b>, <b>Como fazer</b> (um passo por linha) e <b>Descrição</b> (só nas funções que já têm uma; as de MP e Fórum não têm). Toque em <b>Salvar texto</b>: vale na hora, também na aba Manual.</p>
+    <p>A Central troca sozinha marcadores como <code>@USUÁRIO</code> e <code>Cargo e Nickname</code>, e o quadro lista os de cada função. Apagou um? O primeiro toque em salvar só avisa, e o botão vira <b>Salvar mesmo assim</b>.</p>
+    <p>Para desfazer, toque em <b>Voltar ao texto padrão</b> e confirme em <b>Voltar mesmo ao padrão</b>.</p>
+  </article>
+  <article class="item" id="fundos">
+    <h3>Fundos das artes</h3>
+    <p><b>Onde:</b> Liderança &gt; Funções e textos, seção <b>Artes</b>, <b>Trocar fundo</b>. Ou Mais &gt; Gerar arte, escolha a arte e abra <b>Trocar o fundo desta arte (liderança)</b>. Cada arte tem o seu fundo.</p>
+    <ol>
+      <li>Suba a imagem no Imgur e copie o link da imagem, não o do álbum nem o da galeria. O quadro diz o tamanho em pixels.</li>
+      <li>Cole em <b>Link do fundo no Imgur</b>.</li>
+      <li>Só no Mesversário e no Aniversário: escolha <b>Quantos nomes cabem no fundo</b>, de 1 a 5. Com mais de 1, bonecos e nicks ficam em fila.</li>
+      <li>Toque em <b>Ver prévia</b>. Se ela avisar que a arte sai esticada, peça ao setor de arte a imagem no tamanho certo.</li>
+      <li>Toque em <b>Salvar fundo</b>, que só aparece depois da prévia. Mudou o link ou os nomes? Veja a prévia de novo.</li>
+    </ol>
+    <p>O fundo novo vale na hora, no gerador e nas funções. Num fundo de 3 nomes, cinco nomes viram uma arte de 3 e outra de 2.</p>
+    <p><b>Voltar ao fundo padrão</b> não pede confirmação, mas mostra o link do fundo que saiu, para colar de novo se precisar.</p>
+  </article>
+</div>
+</section>
+<section class="aba" id="planilha">
+<h2>Pela planilha</h2>
+<div class="lista">
+  <div class="item topo">
+    <p>Se dá para fazer pela Central, faça por lá. Na planilha, mexa só no que está aqui.</p>
+    <ul>
+      <li>Nunca mude a primeira linha de uma aba. Se ela mudar, a Central para de gravar ali e avisa "cabeçalho da aba X mudou".</li>
+      <li>Nunca passe adiante o endereço de outra planilha que aparece na Configuração.</li>
+      <li>Deu errado? Abra <b>Arquivo &gt; Histórico de versões</b> e volte.</li>
+    </ul>
+  </div>
+  <article class="item" id="pesos">
+    <h3>Pesos</h3>
+    <p>Uma linha por função: Função, Área, Peso e Supervisor padrão.</p>
+    <ul>
+      <li>Peso 1 (leve), 2 (média) ou 3 (pesada). Valor estranho ou função sem linha vale 1.</li>
+      <li>O supervisor padrão é quem a Central sugere para conferir a função ao montar a escala.</li>
+    </ul>
+  </article>
+  <article class="item" id="configuracao">
+    <h3>Configuração</h3>
+    <p>Um ajuste por linha: o nome na primeira coluna, o valor na segunda. Mude só o valor.</p>
+    <table class="tabela">
+      <thead><tr><th>Ajuste</th><th>O que faz</th><th>Valores</th></tr></thead>
+      <tbody>
+        <tr><td><code>limite_pontos_semana</code></td><td data-r="O que faz">Teto de pontos de cada pessoa na semana</td><td data-r="Valores">número; 0 é sem teto</td></tr>
+        <tr><td><code>novato_semanas</code></td><td data-r="O que faz">Semanas em que alguém conta como novato</td><td data-r="Valores">número</td></tr>
+        <tr><td><code>novato_limite_pontos</code></td><td data-r="O que faz">Teto de pontos do novato</td><td data-r="Valores">número</td></tr>
+        <tr><td><code>atrasos_seguidos_aviso</code></td><td data-r="O que faz">Atrasos seguidos que acendem o aviso</td><td data-r="Valores">número</td></tr>
+        <tr><td><code>conclusao_prova</code></td><td data-r="O que faz">Prova da função obrigatória</td><td data-r="Valores"><code>opcional</code> ou <code>obrigatoria</code></td></tr>
+        <tr><td><code>justificativa_atrasada</code></td><td data-r="O que faz">Justificativa depois do prazo</td><td data-r="Valores"><code>aceita</code> ou <code>recusada</code></td></tr>
+        <tr><td><code>exigir_chave</code></td><td data-r="O que faz">A Central pede a chave pessoal</td><td data-r="Valores"><code>nao</code> ou <code>sim</code></td></tr>
+        <tr><td><code>cobranca_envio</code></td><td data-r="O que faz">Cobrança dos secretários</td><td data-r="Valores"><code>desligado</code>, <code>teste</code> ou <code>ligado</code></td></tr>
+        <tr><td><code>cobranca_analistas</code></td><td data-r="O que faz">Cobrança dos analistas</td><td data-r="Valores"><code>desligado</code>, <code>teste</code> ou <code>ligado</code></td></tr>
+        <tr><td><code>cobranca_teste_para</code></td><td data-r="O que faz">Quem recebe as MPs no modo teste</td><td data-r="Valores">um nick</td></tr>
+        <tr><td><code>url_central</code> e <code>url_quadro</code></td><td data-r="O que faz">Endereço da Central e do quadro de advertências</td><td data-r="Valores">o link</td></tr>
+        <tr><td><code>topico_...</code></td><td data-r="O que faz">Tópico onde sai cada mensagem do RH</td><td data-r="Valores">o link do tópico</td></tr>
+      </tbody>
+    </table>
+    <p>Para parar a cobrança de vez, ponha <code>desligado</code> nos dois ajustes de cobrança.</p>
+  </article>
+  <article class="item" id="chaves">
+    <h3>Chaves</h3>
+    <p>Só em emergência. Alguém ficou trancado fora: apague a linha da pessoa e gere outra chave em Liderança &gt; Acessos. Todo mundo trancado: ponha <code>nao</code> em <code>exigir_chave</code>.</p>
+  </article>
+  <article class="item" id="nao-mexa">
+    <h3>Não mexa à mão</h3>
+    <p>A Central escreve estas sozinha. Mexer à mão desmonta a escala, o ranking ou o histórico.</p>
+    <ul>
+      <li>Histórico, Ordens, Conclusões, Semanas, Backup da escala, Trocas, Registros, Demandas, Pulso, Advertências, Cobranças, Aniversários, Admissões e Listagem INS.</li>
+      <li>Acesso, Funções, Conteúdo e Artes: mude pela <a href="#central">Central</a>.</li>
+      <li>Na Configuração, <code>periodo_...</code>, <code>cobranca_ultima</code> e <code>cobranca_pedido</code>: a Central grava sozinha.</li>
+      <li>Na Configuração, <code>listagem_planilha</code>, <code>listagem_aba</code> e <code>ins_listagem</code>: só quem programa configura.</li>
+    </ul>
+  </article>
+</div>
+</section>
+<section class="aba" id="erros">
+<h2>Deu erro</h2>
+<div class="lista">
+  <div class="item topo">
+    <p>As mensagens são as que a Central mostra. Erro do servidor vem depois de "Não gravou:" ou parecido. Não achou a sua? <a href="#ajuda">Peça ajuda</a> com o print.</p>
+  </div>
+  <article class="item" id="ao-abrir">
+    <h3>Ao abrir a Central</h3>
+    <table class="tabela">
+      <thead><tr><th>Mensagem</th><th>O que fazer</th></tr></thead>
+      <tbody>
+        <tr><td>A Central está fora do ar.</td><td data-r="O que fazer">Espere uns minutos. Passou de 10? <a href="#ajuda">Peça ajuda</a> e avise a liderança.</td></tr>
+        <tr><td>Seu navegador não abriu a Central.</td><td data-r="O que fazer">O navegador é antigo. Atualize ou use outro.</td></tr>
+        <tr><td>O servidor está demorando, pode levar uns 15 segundos.</td><td data-r="O que fazer">Espere. É normal na primeira abertura do dia.</td></tr>
+        <tr><td>A escala não carregou.</td><td data-r="O que fazer">Recarregue em um minuto.</td></tr>
+        <tr><td>Uma parte da Central (seu papel, pedidos e a escala dos secretários) não carregou.</td><td data-r="O que fazer">Recarregue em um minuto.</td></tr>
+        <tr><td>Fora do fórum a Central fica só em leitura.</td><td data-r="O que fazer">Abra pela página do fórum, logado.</td></tr>
+        <tr><td>Entre no fórum para a Central reconhecer seu nick.</td><td data-r="O que fazer">Entre no fórum e recarregue.</td></tr>
+        <tr><td>A Central conhece esta conta com outro id do fórum.</td><td data-r="O que fazer">O número de perfil está errado. A liderança corrige em Liderança &gt; Acessos.</td></tr>
+        <tr><td>Uma conta que a Central ainda não conhece.</td><td data-r="O que fazer">É a primeira vez desse nick. Confira se entrou com a conta certa.</td></tr>
+        <tr><td>Falta a sua chave.</td><td data-r="O que fazer">Cole a chave que a liderança mandou. Perdeu? Peça uma nova.</td></tr>
+        <tr><td>Não consegui ler a listagem.</td><td data-r="O que fazer">A Central usa a aba Acesso enquanto isso. Passou de um dia? <a href="#ajuda">Peça ajuda</a>.</td></tr>
+        <tr><td>Servidor não configurado.</td><td data-r="O que fazer"><a href="#ajuda">Peça ajuda</a>.</td></tr>
+      </tbody>
+    </table>
+  </article>
+  <article class="item" id="ao-gravar">
+    <h3>Ao gravar</h3>
+    <table class="tabela">
+      <thead><tr><th>Mensagem</th><th>O que fazer</th></tr></thead>
+      <tbody>
+        <tr><td>O servidor não respondeu.</td><td data-r="O que fazer">Recarregue e confira se gravou antes de tentar de novo.</td></tr>
+        <tr><td>chave ausente ou inválida</td><td data-r="O que fazer">A chave está errada ou foi trocada. Peça uma nova à liderança.</td></tr>
+        <tr><td>muitos pedidos em pouco tempo</td><td data-r="O que fazer">Foram gravações demais em 10 minutos. Espere uns minutos.</td></tr>
+        <tr><td>servidor ocupado, tente de novo</td><td data-r="O que fazer">Tente de novo em seguida.</td></tr>
+        <tr><td>sem permissão para ...</td><td data-r="O que fazer">Peça à liderança para conferir seu papel em Acessos.</td></tr>
+        <tr><td>id do fórum não bate com o cadastro da aba Acesso</td><td data-r="O que fazer">A liderança corrige o número de perfil em Liderança &gt; Acessos.</td></tr>
+        <tr><td>o id não bate com o que a Central já tem deste nick</td><td data-r="O que fazer">Outra conta já gravou com esse nick. Avise a liderança com um print.</td></tr>
+        <tr><td>só Secretário, Vice-Líder e Líder da listagem do SRC podem ...</td><td data-r="O que fazer">Confira seu cargo na listagem do SRC.</td></tr>
+        <tr><td>sua liderança vem da listagem dos INS</td><td data-r="O que fazer">Peça a outra liderança para te pôr em Acessos.</td></tr>
+        <tr><td>pelo Ministério dos INS, só os campos do RH</td><td data-r="O que fazer">O Ministério só mexe em promoções e projetos. O resto é com a liderança do SRC.</td></tr>
+        <tr><td>cabeçalho da aba X mudou</td><td data-r="O que fazer">Alguém mudou a primeira linha da aba X. Volte pelo Histórico de versões ou <a href="#ajuda">peça ajuda</a>.</td></tr>
+        <tr><td>ordem X não encontrada</td><td data-r="O que fazer"><a href="#ajuda">Peça ajuda</a> com o print e o número da ordem.</td></tr>
+        <tr><td>texto longo demais</td><td data-r="O que fazer">Encurte o texto.</td></tr>
+        <tr><td>falha interna</td><td data-r="O que fazer">Defeito no servidor. <a href="#ajuda">Peça ajuda</a> com o print e a hora.</td></tr>
+        <tr><td>quem ainda não tem chave não ...</td><td data-r="O que fazer">Gere a sua chave primeiro em Liderança &gt; Acessos, cole na Central e tente de novo.</td></tr>
+      </tbody>
+    </table>
+  </article>
+  <article class="item" id="avisos">
+    <h3>Avisos das telas da liderança</h3>
+    <table class="tabela">
+      <thead><tr><th>Mensagem</th><th>O que fazer</th></tr></thead>
+      <tbody>
+        <tr><td>ninguém confere a própria conclusão</td><td data-r="O que fazer">Outra pessoa confere.</td></tr>
+        <tr><td>ninguém decide o próprio registro</td><td data-r="O que fazer">Outra pessoa decide.</td></tr>
+        <tr><td>ninguém remove o próprio nick</td><td data-r="O que fazer">Peça a outra liderança.</td></tr>
+        <tr><td>a aba Acesso precisa de ao menos uma liderança</td><td data-r="O que fazer">Ponha outra liderança antes de tirar a última.</td></tr>
+        <tr><td>função já está no catálogo</td><td data-r="O que fazer">Já existe uma com esse nome.</td></tr>
+        <tr><td>função quinzenal precisa da data de referência</td><td data-r="O que fazer">Escolha a quarta em que a meta fecha.</td></tr>
+        <tr><td>prova precisa ser um link https://</td><td data-r="O que fazer">Cole o link completo, começando com https://.</td></tr>
+        <tr><td>prazo no passado</td><td data-r="O que fazer">Escolha uma data de hoje em diante.</td></tr>
+        <tr><td>você já respondeu o pulso desta semana</td><td data-r="O que fazer">O pulso aceita uma resposta por semana.</td></tr>
+        <tr><td>a supervisão fecha sozinha quando todas as C dela forem conferidas</td><td data-r="O que fazer">Confira as que faltam. Não precisa fechar à mão.</td></tr>
+        <tr><td>Atualize a página: agora a troca pede justificativa</td><td data-r="O que fazer">A página está velha. Recarregue.</td></tr>
+        <tr><td>Assunto e modelo não podem ficar vazios.</td><td data-r="O que fazer">Preencha os dois.</td></tr>
+        <tr><td>O assunto foi salvo, mas o modelo não.</td><td data-r="O que fazer">Toque em Salvar modelo de novo.</td></tr>
+        <tr><td>Ainda sem valor para X. Peça à liderança antes de enviar.</td><td data-r="O que fazer">Preencha X em Promoções e projetos.</td></tr>
+        <tr><td>Nada mudou desde o último salvamento.</td><td data-r="O que fazer">Não havia o que salvar.</td></tr>
+      </tbody>
+    </table>
+  </article>
+</div>
+</section>
+<section class="aba" id="ajuda">
+<h2>Pedir ajuda</h2>
+<div class="lista">
+  <div class="item topo">
+    <p>Quando a tela não deixa fazer o que você quer, ou algo quebrou, o pedido vai para quem programa. Ele vai para o repositório, não para uma pessoa: assim qualquer um que programa nos Instrutores consegue pegar.</p>
+  </div>
+  <article class="item" id="como-pedir">
+    <h3>Como pedir</h3>
+    <p>Abra o formulário <a href="https://github.com/Instrutores-RCC/central-do-src/issues/new?template=02-pedido-setor.yml" target="_top">Pedido de setor</a>. Sem conta no GitHub? Mande pela página <a href="https://central-dev-ins.vercel.app/demanda" target="_top">Demanda ao Departamento</a>, com o setor SRC e a ferramenta central-do-src. Leve junto:</p>
+    <ol>
+      <li><b>Um print</b> da tela, com a mensagem de erro aparecendo.</li>
+      <li><b>O número da ordem</b>, se o problema for numa função.</li>
+      <li><b>O que você esperava ver</b> e o que apareceu no lugar.</li>
+    </ol>
+  </article>
+  <article class="item" id="nao-atualizou">
+    <h3>A página não atualizou</h3>
+    <p>Mudança feita pela Central vale assim que você grava. Mudança de código aprovada sobe para o fórum sozinha, em poucos minutos.</p>
+    <ol>
+      <li>Espere uns 10 minutos e recarregue a página do fórum.</li>
+      <li>Ainda igual? <a href="#como-pedir">Abra um pedido</a>. Às vezes o serviço do GitHub que publica a página cai (aconteceu em 02/12/2026), e quem programa publica de novo.</li>
+    </ol>
+  </article>
+  <article class="item" id="regra">
+    <h3>Regra da casa</h3>
+    <p>O código fica congelado: só muda para consertar defeito ou a pedido da liderança. Texto, imagem, prazo, peso e modelo de mensagem mudam pela tela ou pela planilha. Se a tela não atende, o pedido vai primeiro para a liderança, e só com o OK dela chega a quem programa.</p>
+  </article>
+</div>
+</section>
+</main>
+<footer>Setor de Relações Comunicativas · Companhia dos Instrutores</footer>
+</body>
+</html>
