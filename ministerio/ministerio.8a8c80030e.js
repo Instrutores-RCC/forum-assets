@@ -1,0 +1,6667 @@
+document.body.insertAdjacentHTML('afterbegin',"\n<a class=\"b-pular\" href=\"#conteudo\">Pular para o conteúdo</a>\n<div id=\"central\" class=\"b-app\">\n  <header class=\"b-topo\">\n    <a class=\"b-marca\" href=\"#inicio\" aria-label=\"Central do Ministério, ir para o início\">\n      <img src=\"https://instrutores-rcc.github.io/forum-assets/ministerio/design/assets/emblema-ins-grupo-habbo.gif\" alt=\"\" width=\"39\" height=\"39\">\n      <span class=\"b-marca-texto\" aria-hidden=\"true\"><b class=\"b-marca-nome\">Central</b><span class=\"b-marca-sub\">do Ministério<svg class=\"b-estrela\" width=\"14\" height=\"14\" viewBox=\"0 0 7 7\" shape-rendering=\"crispEdges\"><path d=\"M3 0h1v2H3zM0 2h7v1H0zM1 3h5v1H1zM2 4h3v1H2zM1 5h2v1H1zM4 5h2v1H4zM0 6h2v1H0zM5 6h2v1H5z\"/></svg></span></span>\n    </a>\n    <div id=\"quem\" class=\"b-quem\" hidden>\n      <span class=\"b-quem-avatar\" id=\"quem-avatar\" aria-hidden=\"true\"></span>\n      <span class=\"b-quem-texto\"><span class=\"b-quem-nick\" id=\"quem-nick\"></span><span class=\"b-quem-cargo\" id=\"quem-cargo\"></span></span>\n    </div>\n  </header>\n  <nav id=\"menu\" class=\"b-doca\" aria-label=\"Menu da Central\"></nav>\n  <div class=\"b-corpo\">\n    <aside id=\"aviso-exemplo\" class=\"b-aviso\" aria-label=\"Aviso da prévia\" hidden>Prévia com dados de exemplo e nicks inventados.</aside>\n    <nav id=\"trilha\" class=\"b-trilha\" aria-label=\"Voltar\" hidden></nav>\n    <main id=\"conteudo\" tabindex=\"-1\"><p class=\"b-vazio\">Carregando a Central.</p></main>\n  </div>\n</div>\n");/* Todo o JS da página roda dentro desta função: base.js abre, render.js fecha (mesmo padrão da Central do SRC). */
+(function () {
+  'use strict';
+  var estado = { dados: null, usuario: null, navegou: false };
+
+  function el(tag, classe, texto) {
+    var e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto != null) e.textContent = texto;
+    return e;
+  }
+
+  /* Movimento (escolha do Lucas no quadro de 18/12, "1 Vivo e contido"): os blocos da tela entram em cascata e os números
+     grandes contam até o valor. Com "reduzir movimento" nada disso roda e a tela já nasce inteira. Barra de passos e barra
+     de baixo da consulta ficam paradas: mudam a cada passo e não devem pular junto. */
+  var SEM_MOVIMENTO = !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function movimento(raiz) {
+    if (SEM_MOVIMENTO || !raiz) return;
+    var i = 0, blocos = [];
+    /* A ferramenta da consulta é só um invólucro: quem entra em cascata são os blocos dela. */
+    Array.prototype.forEach.call(raiz.children, function (c) { blocos.push.apply(blocos, c.matches('.b-ferramenta') ? c.children : [c]); });
+    blocos.forEach(function (c) {
+      if (c.matches('.b-etapas, .b-etapa-barra, [hidden]')) return;
+      c.style.setProperty('--i', Math.min(i++, 8));
+      c.classList.add('b-entra');
+      c.addEventListener('animationend', function fim() { c.classList.remove('b-entra'); c.removeEventListener('animationend', fim); });
+    });
+    raiz.querySelectorAll('.b-totais .b-num, .b-banner-num b').forEach(contar);
+  }
+  function contar(n) {
+    var alvo = n.textContent, fim = /^\d+$/.test(alvo) ? Number(alvo) : 0, t0 = null;
+    /* Aba escondida não desenha quadro: o número ficaria em 0 até a pessoa voltar. Lá, ele já nasce no valor. */
+    if (fim < 2 || !window.requestAnimationFrame || document.hidden) return;
+    function passo(t) {
+      if (t0 === null) t0 = t;
+      var p = Math.min((t - t0) / 900, 1);
+      n.textContent = p < 1 ? String(Math.round(fim * (1 - Math.pow(1 - p, 3)))) : alvo;
+      if (p < 1) requestAnimationFrame(passo);
+    }
+    n.textContent = '0';
+    requestAnimationFrame(passo);
+  }
+
+  function dataBr(iso) { return iso.substring(8, 10) + '/' + iso.substring(5, 7) + '/' + iso.substring(0, 4); }
+
+  var PREVIA = /[?&]previa\b/.test(location.search), CHAVE_MEMORIA = 'cm-chave';
+
+  /* Arquivo da Central (emblema, catálogo). No fórum, a casca põe em CM_BASE o endereço do forum-assets
+     (ferramentas/monta_forum.py); aqui na prévia, o caminho fica relativo à página. */
+  function ativo(caminho) { return (window.CM_BASE || '') + caminho; }
+
+  /* Quem abriu: nick e id da sessão do fórum (window._userdata), como na Central do SRC. Fora do fórum, ninguém. */
+  function quemEntrou() {
+    if (PREVIA) return Promise.resolve({ nick: 'Ministro_Teste', id: '1', logado: true });
+    var u = window._userdata, ok = function (nick, id, logado) { return !!(logado && Number(id) > 0 && nick && String(nick).toLowerCase() !== 'anonymous'); };
+    if (u && ok(u.username, u.user_id, String(u.session_logged_in) === '1')) return Promise.resolve({ nick: String(u.username), id: String(u.user_id), logado: true });
+    if (!/(^|\.)policiarcc\.com$/.test(location.hostname)) return Promise.resolve({ nick: '', id: '', logado: false });
+    return fetch('/forum', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (html) {
+      var nick = (html.match(/_userdata\["username"\]\s*=\s*"([^"]*)"/) || [])[1] || '';
+      var id = (html.match(/_userdata\["user_id"\]\s*=\s*"?(-?\d+)"?/) || [])[1] || '';
+      var logado = ok(nick, id, (html.match(/_userdata\["session_logged_in"\]\s*=\s*"?(\d)"?/) || [])[1] === '1');
+      return { nick: logado ? nick : '', id: logado ? id : '', logado: logado };
+    }).catch(function () { return { nick: '', id: '', logado: false }; });
+  }
+
+  /* Chave pessoal: 32 dígitos hexadecimais, gerada pelo JokesD (ferramentas/gera_chave.py). Fica só neste navegador e
+     só vale para quem a guardou: outro nick no mesmo navegador não manda a chave alheia. Vai no corpo do POST, nunca no endereço. */
+  function normalizarChave(t) { var s = String(t || '').toLowerCase().replace(/[\s-]/g, ''); return /^[0-9a-f]{32}$/.test(s) ? s : ''; }
+  function quemChave(q) { return q && q.logado ? String(q.nick).toLowerCase() + '|' + q.id : ''; }
+  function chaveGuardada(q) {
+    var m = null;
+    try { m = JSON.parse(localStorage.getItem(CHAVE_MEMORIA) || 'null'); } catch (e) { return ''; }
+    return m && m.quem && m.quem === quemChave(q) ? normalizarChave(m.chave) : '';
+  }
+  function guardarChave(q, chave) {
+    var c = normalizarChave(chave);
+    if (!c || !quemChave(q)) return false;
+    try { localStorage.setItem(CHAVE_MEMORIA, JSON.stringify({ v: 1, quem: quemChave(q), chave: c })); return true; } catch (e) { return false; }
+  }
+  function esquecerChave() { try { localStorage.removeItem(CHAVE_MEMORIA); } catch (e) {} }
+
+  /** Prévia: lê dados/exemplo.json (?semchave mostra o pedido da chave). Com servidor: POST com nick, id e chave, só leitura. */
+  /* Resposta que não é JSON (página de erro do Google, cota estourada, arquivo que não existe) vira uma frase que diz o que houve. */
+  function lerJson(r) {
+    return r.text().then(function (t) {
+      try { return JSON.parse(t); } catch (e) {
+        throw new Error('O servidor respondeu ' + (r.ok ? 'algo que não é a consulta' : 'com erro ' + r.status) + '. Pode ser a cota diária do Google ou o servidor fora do ar');
+      }
+    });
+  }
+
+  function carregar() {
+    /* No fórum, a URL do servidor vem da casca (CM_API); o JS público no forum-assets não a tem. */
+    var api = window.CM_API || (document.querySelector('meta[name="api"]') || {}).content || '', q = new URLSearchParams(location.search);
+    return quemEntrou().then(function (quem) {
+      estado.quem = quem;
+      if (PREVIA) {
+        if (q.has('semchave') && !chaveGuardada(quem)) return { precisaChave: true };
+        return fetch('dados/exemplo.json').then(lerJson).then(function (d) {
+          /* Prévia: ?papel=lideranca|ministro|estagiario e ?ministerio=<id> trocam quem está vendo. */
+          var papel = q.get('papel');
+          if (papel && d.usuarios && d.usuarios[papel]) d.usuario = d.usuarios[papel];
+          if (q.get('ministerio') && d.usuario.papel !== 'lideranca') d.usuario.ministerios = [q.get('ministerio')];
+          return d;
+        });
+      }
+      if (!api) throw new Error('A Central ainda não está ligada ao servidor. Use ?previa para ver o exemplo.');
+      if (!quem.logado) return { erro: 'Entre no fórum para abrir a Central.' };
+      var chave = chaveGuardada(quem);
+      if (!chave) return { precisaChave: true };
+      var corpo = { nick: quem.nick, id: quem.id, chave: chave };
+      ['semana', 'saiu', 'banco', 'quinzena'].forEach(function (k) { if (q.has(k)) corpo[k] = q.get(k); });
+      if (estado.desde) corpo.desde = estado.desde; /* Administração: desde que dia conferir os erros */
+      /* Corpo em texto puro: o navegador não faz a consulta prévia de CORS, que o Apps Script não responde. */
+      return fetch(api, { method: 'POST', body: JSON.stringify(corpo) }).then(lerJson).then(function (d) {
+        if (d.precisaChave) { esquecerChave(); d.chaveRecusada = true; }
+        return d;
+      });
+    });
+  }
+  /* Ícones de traço (24x24, cor do texto), desenhados aqui para não depender de pacote de ícones.
+     Mesmo papel dos ícones do System do SSI: um por item de menu, por cabeçalho e por estado vazio. */
+  var ICONES = {
+    inicio: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    ministerio: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    lista: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/>',
+    confere: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13.5l2 2 4-4"/>',
+    mais: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    estrela: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 13v2M15 13v2"/>',
+    pessoas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+    registro: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+    manual: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/>',
+    atualizar: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/>',
+    calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    aviso: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+    calculadora: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
+    moeda: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1.1 0-2-.4-2.5-1.2M12 6.5V8M12 16v1.5"/>',
+    engrenagem: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+    escudo: '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    seta: '<path d="M9 6l6 6-6 6"/>',
+    voltar: '<path d="M15 6l-6 6 6 6"/>',
+    certo: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    fora: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+    pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>',
+    relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    balanca: '<path d="M12 4v16M7 20h10M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z"/>',
+    enviar: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+    baixar: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    colar: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM12 10v7M9 14l3 3 3-3"/>',
+    olho: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    lampada: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+    mensagem: '<path d="M4 5h16v11H9l-5 4z"/>',
+    presente: '<rect x="4" y="9" width="16" height="12" rx="1.5"/><path d="M3 9h18M12 9v12M12 9c-1.5-3-5-4-5-1.5S10 9 12 9zM12 9c1.5-3 5-4 5-1.5S14 9 12 9z"/>'
+  };
+
+  function icone(nome, classe) {
+    var s = el('span', 'b-ic' + (classe ? ' ' + classe : ''));
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('data-ic', nome); /* o movimento de cada ícone no toque mora no CSS (seta anda, atualizar gira) */
+    s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICONES[nome] || ICONES.info) + '</svg>';
+    return s;
+  }
+
+  /* Selo de estado: o ícone diz o estado junto com a cor (regra 4), para não depender só dela. Sem tipo, é informação. */
+  var ICONE_DO_SELO = { hoje: 'certo', obra: 'relogio', erro: 'aviso' };
+  function selo(texto, tipo, nomeIcone) {
+    var s = el('span', 'b-selo' + (tipo ? ' b-selo-' + tipo : ''));
+    var n = nomeIcone || ICONE_DO_SELO[tipo];
+    if (n) s.appendChild(icone(n));
+    s.appendChild(document.createTextNode(texto));
+    return s;
+  }
+
+  /* Resumo de um sl-details (o que abre e fecha) com o ícone da seção, no lugar do atributo summary, que só leva texto. */
+  function resumo(d, texto, nomeIcone) {
+    var s = el('span', 'b-resumo');
+    s.setAttribute('slot', 'summary');
+    s.appendChild(icone(nomeIcone));
+    s.appendChild(el('span', null, texto));
+    d.appendChild(s);
+  }
+
+  /* Título de seção com o ícone dela (regra de 18/12: um ícone por seção). */
+  function tituloSecao(texto, nomeIcone, classe, tag) {
+    var h = el(tag || 'h2', 'b-cartao-titulo' + (classe ? ' ' + classe : ''));
+    h.appendChild(icone(nomeIcone));
+    h.appendChild(el('span', null, texto));
+    return h;
+  }
+
+  /* Ação que abre outro lugar: botão de vidro com ícone, nunca texto com cara de link. Fora da Central, a seta de
+     "abre em outra aba" vai no fim e o leitor de tela ouve o aviso. */
+  function botaoLink(href, texto, nomeIcone, classe) {
+    var a = el('a', classe || 'b-botao-sec');
+    a.href = href;
+    a.appendChild(icone(nomeIcone));
+    a.appendChild(el('span', null, texto));
+    if (/^https?:/.test(href)) {
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.appendChild(icone('externo', 'b-ic-fim'));
+      a.appendChild(el('span', 'b-so-leitor', ' (abre em outra aba)'));
+    }
+    return a;
+  }
+
+  /* Cabeçalho de página do SSI: ícone em ladrilho, título, selo opcional e ações à direita. */
+  function cabecalho(raiz, titulo, nomeIcone, seloEl, acoes, nivel) {
+    var cab = el('div', 'b-cab' + (nivel ? ' b-cab-' + nivel : ''));
+    var esq = el('div', 'b-cab-titulo');
+    esq.appendChild(icone(nomeIcone, 'b-ladrilho'));
+    var h = el(nivel || 'h1', null, titulo);
+    if (seloEl) { h.appendChild(document.createTextNode(' ')); h.appendChild(seloEl); }
+    esq.appendChild(h);
+    cab.appendChild(esq);
+    if (acoes && acoes.length) {
+      var dir = el('div', 'b-cab-acoes');
+      acoes.forEach(function (a) { dir.appendChild(a); });
+      cab.appendChild(dir);
+    }
+    raiz.appendChild(cab);
+    return cab;
+  }
+
+  /* Estado vazio do SSI: ícone no círculo, uma frase de título e uma de explicação. */
+  function vazio(nomeIcone, titulo, texto, extra) {
+    var c = el('section', 'b-cartao b-vazio-cartao');
+    c.appendChild(icone(nomeIcone, 'b-vazio-ic'));
+    c.appendChild(el('h2', null, titulo));
+    c.appendChild(el('p', 'b-vazio', texto));
+    if (extra) c.appendChild(extra);
+    return c;
+  }
+  /* Os sete ministérios, o manual de cada um (subfórum f827) e as funções da escala de dezembro de 2026 (aba "Escala de
+     Membros" da "[INS] Escala do Ministério", conferida em 07/12/2026).
+     Função com `tela` abre uma página própria; sem `tela`, aparece como "em construção" e o manual vale.
+     Cada função tem `verbo` (o que a pessoa faz), `faz` (o que a Central faz por ela, em uma linha), `quando` (o texto
+     do dia) e `dias`, que a trilha usa: { semana: [0..6] } (0 = domingo), { mes: [dias do mês] }, { todo: true }, ou
+     nada para "depois de cada função". `nota` vai ao lado do nome na trilha.
+     Cada ministério tem a sua cor de área (`--area-<id>` no css/base.css) e um ícone. */
+  var FORUM = 'https://www.policiarcc.com/';
+  var MANUAL = 'Em construção: siga o manual';
+  var MINISTERIOS = [
+    {
+      id: 'rh', nome: 'Recursos Humanos', curto: 'RH', sigla: 'RH', icone: 'pessoas', manual: 't36792', funcoes: [
+        { id: 'promovidos', nome: 'Promovidos e subfóruns', verbo: 'Conferir', faz: 'Confere as metas dos promovidos e lista o que dar a cada cargo', quando: 'Domingo', dias: { semana: [0] }, tela: 'promovidos', icone: 'pessoas' },
+        { id: 'ranking', nome: 'Pontos do Ranking', verbo: 'Enviar', faz: 'Lista nick e categoria, um por vez, para o formulário', quando: 'Segunda', dias: { semana: [1] }, tela: 'ranking', icone: 'estrela', aba: 'ranking', curto: 'Ranking' },
+        { id: 'negativos', nome: 'Fiscalização dos negativos', verbo: 'Fiscalizar', faz: 'Mostra os negativos e quem repete em 30 dias', quando: 'Terça', dias: { semana: [2] }, tela: 'negativos', icone: 'aviso', aba: 'negativos', curto: 'Negativos' },
+        { id: 'destaque-mensal', nome: 'Destaque mensal e Ranking zerado', verbo: 'Conferir', faz: 'Mostra o 1º do Ranking do mês e o que fica com você no dia 03', quando: 'Dia 03', dias: { mes: [3] }, tela: 'destaque-mensal', icone: 'calendario' }
+      ]
+    },
+    {
+      id: 'documentacao', nome: 'Documentação', curto: 'Documentação', sigla: 'DOC', icone: 'registro', manual: 't36793', funcoes: [
+        { id: 'vereditos', nome: 'Vereditos e pontos dos projetos', verbo: 'Postar', faz: 'Monta o carimbo de cada post e os pontos do Ranking a partir da lista de registros', quando: 'Domingo', dias: { semana: [0] }, tela: 'vereditos', icone: 'confere' },
+        { id: 'retificacao', nome: 'Retificação de erros', verbo: 'Corrigir', faz: 'Leva à Central de Retificações e lembra o caminho', quando: 'Terça e sexta', dias: { semana: [2, 5] }, tela: 'retificacao', icone: 'registro' },
+        { id: 'implementacao', nome: 'Implementação dos projetos', verbo: 'Implementar', faz: 'Lista as aprovadas com o prazo e guarda o que você já implementou', quando: 'Quarta', dias: { semana: [3] }, tela: 'implementacao', icone: 'engrenagem' },
+        { id: 'ouvidoria', nome: 'Fiscalização da Ouvidoria', verbo: 'Fiscalizar', faz: 'Confere a numeração da Ouvidoria e monta o aviso com o próximo número', quando: 'Quinta', dias: { semana: [4] }, tela: 'ouvidoria', icone: 'info' }
+      ]
+    },
+    {
+      id: 'contabilidade', nome: 'Contabilidade', curto: 'Contabilidade', sigla: 'CONT', icone: 'calculadora', manual: 't36794', funcoes: [
+        { id: 'consulta-ins', nome: 'Consulta dos Instrutores', verbo: 'Conferir', faz: 'Soma os pontos da semana e monta o post', quando: 'Segunda', dias: { semana: [1] }, tela: 'ins', icone: 'lista', aba: 'consultas', curto: 'Instrutores' },
+        { id: 'consulta-av', nome: 'Consulta dos Avaliadores', verbo: 'Conferir', faz: 'Soma os pontos dos Avaliadores e monta o post', quando: 'Segunda', dias: { semana: [1] }, tela: 'av', icone: 'confere', aba: 'consultas', curto: 'Avaliadores' },
+        { id: 'pontos-negativos', nome: 'Pontos extras aos negativos', verbo: 'Distribuir', faz: 'Mostra quem recebe os extras e quanto sobra no banco', quando: 'Segunda', nota: 'antes da consulta', dias: { semana: [1] }, tela: 'extras', icone: 'mais', aba: 'consultas', curto: 'Pontos extras' },
+        { id: 'destaques-dc', nome: 'Destaques no DC', verbo: 'Postar', faz: 'Entrega os campos prontos para copiar no formulário', quando: 'Segunda', dias: { semana: [1] }, tela: 'destaques', icone: 'estrela', aba: 'destaques', curto: 'No DC' },
+        { id: 'bots', nome: 'Bots dos destaques', verbo: 'Vestir', faz: 'Lê o visual dos destaques e mostra peça por peça', quando: 'Terça', dias: { semana: [2] }, tela: 'bots', icone: 'bot', aba: 'bots', curto: 'Bots' },
+        { id: 'capacitadores', nome: 'Consulta dos Capacitadores', verbo: 'Consultar', faz: 'Soma capacitações e CFSd da quinzena e monta o post', quando: 'Dias 01 e 16', dias: { mes: [1, 16] }, tela: 'capacitadores', icone: 'pessoas', aba: 'consultas', curto: 'Capacitadores' },
+        { id: 'registro', nome: 'Registro de Funções', verbo: 'Registrar', faz: 'Dá o texto e a prova de cada função feita', quando: 'Depois de cada função', tela: 'registro', icone: 'registro', aba: 'registro', curto: 'Registro' }
+      ]
+    },
+    {
+      id: 'administracao', nome: 'Administração', curto: 'Administração', sigla: 'ADM', icone: 'engrenagem', manual: 't36795', funcoes: [
+        { id: 'system', nome: 'Atualização do System e erros', verbo: 'Atualizar', faz: 'Acha os erros do Relatório de Aulas e monta o resumo da MP', quando: 'Todo dia', nota: 'dia par ou ímpar', dias: { todo: true }, tela: 'system', icone: 'atualizar' }
+      ]
+    },
+    {
+      id: 'atualizacao', nome: 'Atualização', curto: 'Atualização', sigla: 'ATT', icone: 'atualizar', manual: 't36796', funcoes: [
+        { id: 'listagem', nome: 'Listagem e quadro de advertências', verbo: 'Atualizar', faz: 'Compara os requerimentos novos com a listagem e aponta o que falta aplicar', quando: 'Todo dia', nota: 'dia par ou ímpar, pela escala', dias: { todo: true }, tela: 'listagem', icone: 'lista' }
+      ]
+    },
+    {
+      id: 'seguranca', nome: 'Segurança', curto: 'Segurança', sigla: 'SEG', icone: 'escudo', manual: 't37796', funcoes: [
+        { id: 'fiscalizacao', nome: 'Fiscalização da listagem, subfórum e grupos', verbo: 'Fiscalizar', faz: 'Siga o manual e a Ferramenta de Fiscalização', quando: 'Domingo, segunda, quarta e sexta', dias: { semana: [0, 1, 3, 5] }, tela: 'fiscalizacao', icone: 'escudo' }
+      ]
+    },
+    {
+      id: 'financas', nome: 'Finanças', curto: 'Finanças', sigla: 'FIN', icone: 'moeda', manual: 't38429', funcoes: [
+        { id: 'saidas', nome: 'Saídas precoces', verbo: 'Postar', faz: 'Separa as saídas precoces (-50) das demais', quando: 'Segunda e quinta', dias: { semana: [1, 4] }, tela: 'saidas', icone: 'seta' },
+        { id: 'medalhas-projetos', nome: 'Medalhas de projetos', verbo: 'Postar', faz: 'Lista os projetos aprovados com +20, prontos para o RCCSystem', quando: 'Segunda', dias: { semana: [1] }, tela: 'medalhas-projetos', icone: 'registro', aba: 'medalhas', curto: 'Projetos' },
+        { id: 'medalhas-ins-av', nome: 'Medalhas dos Instrutores e Avaliadores', verbo: 'Postar', faz: 'Lista nick e medalhas da consulta, prontos para o Cofre', quando: 'Terça', dias: { semana: [2] }, tela: 'medalhas', icone: 'moeda', aba: 'medalhas', curto: 'INS e AV' },
+        { id: 'medalhas-ministerio', nome: 'Medalhas do Ministério', verbo: 'Postar', faz: 'Lista quem está escalado, com +15; você marca quem não cumpriu', quando: 'Terça', dias: { semana: [2] }, tela: 'medalhas-min', icone: 'estrela', aba: 'medalhas', curto: 'Ministério' },
+        { id: 'medalhas-lideranca', nome: 'Medalhas da Liderança e subgrupos', verbo: 'Calcular', faz: 'Faz a regra de 3 da Liderança; subgrupos pela planilha', quando: 'Dia 02', dias: { mes: [2] }, tela: 'lideranca', icone: 'mais', aba: 'medalhas', curto: 'Liderança' },
+        { id: 'medalhas-cap', nome: 'Medalhas dos Capacitadores', verbo: 'Postar', faz: 'Lista nick e medalhas da quinzena, prontos para o Cofre', quando: 'Dias 02 e 17', dias: { mes: [2, 17] }, tela: 'medalhas-cap', icone: 'pessoas', aba: 'medalhas', curto: 'Capacitadores' }
+      ]
+    }
+  ];
+
+  function ministerio(id) { return MINISTERIOS.filter(function (m) { return m.id === id; })[0] || null; }
+
+  /* Só para mostrar ou esconder na tela. Quem decide o acesso de verdade é o servidor (spec ministerios-abas-e-acesso). */
+  function ministeriosDe(usuario) {
+    if (!usuario || !usuario.reconhecido) return [];
+    if (usuario.papel === 'lideranca') return MINISTERIOS.slice();
+    return MINISTERIOS.filter(function (m) { return (usuario.ministerios || []).indexOf(m.id) >= 0; });
+  }
+
+  var PAPEL = { lideranca: 'Liderança: vê todos', ministro: 'Você gere este ministério', estagiario: 'Você está escalado neste mês' };
+
+  var DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  var DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+  /* "Hoje" da tela. Na prévia, ?hoje=AAAA-MM-DD troca a data para conferir os outros dias da semana. */
+  function agoraRef() {
+    var m = /[?&]previa\b/.test(location.search) && /[?&]hoje=(\d{4})-(\d{2})-(\d{2})/.exec(location.search);
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], 12, 0, 0) : new Date();
+  }
+
+  function doisDigitos(n) { return (n < 10 ? '0' : '') + n; }
+  function ddmm(d) { return doisDigitos(d.getDate()) + '/' + doisDigitos(d.getMonth() + 1); }
+
+  /* A função cai neste dia (Date)? Pelos `dias` da função; sem `dias` ("depois de cada função"), nunca. */
+  function caiEm(f, d) {
+    var x = f.dias;
+    if (!x) return false;
+    if (x.todo) return true;
+    if (x.semana) return x.semana.indexOf(d.getDay()) >= 0;
+    if (x.mes) return x.mes.indexOf(d.getDate()) >= 0;
+    return false;
+  }
+
+  /* A próxima vez que a função cai, a contar de hoje: { dias, data }. Sem `dias`, sem data (dias null). */
+  function proximaVez(f, ref) {
+    var base = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 12);
+    if (!f.dias) return { dias: null, data: null };
+    for (var i = 0; i < 62; i++) {
+      var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i, 12);
+      if (caiEm(f, d)) return { dias: i, data: d };
+    }
+    return { dias: null, data: null };
+  }
+
+  /* A função cai hoje? */
+  function caiHoje(f, hoje) { return proximaVez(f, hoje).dias === 0; }
+
+  /* Quantas funções do ministério caem hoje: o número da doca. */
+  function hojeDoMinisterio(m, ref) { return m.funcoes.filter(function (f) { return caiHoje(f, ref); }).length; }
+
+  /* "Hoje", "Amanhã" ou "Terça, 08/12": o prazo em palavras para a linha. */
+  function textoDia(v) {
+    if (v.dias === null) return 'Depois de cada função';
+    if (v.dias === 0) return 'Hoje';
+    if (v.dias === 1) return 'Amanhã';
+    return DIAS[v.data.getDay()] + ', ' + ddmm(v.data);
+  }
+
+  /* Situação da função com os dados da semana: quantos casos faltam, se as contas batem, se está pronta.
+     A conta é a mesma da tela (consultaComDecisoes + decisões deste navegador). Sem dados, nada. */
+  function situacao(f) {
+    try {
+      var tipo = f.tela === 'destaques' ? 'ins' : f.tela;
+      if (tipo !== 'ins' && tipo !== 'av') return null;
+      var base = estado.dados && estado.dados[tipo];
+      if (!base || !base.entrada) return null;
+      var T = tipo.toUpperCase(), c = consultaComDecisoes(T, base.entrada, leDecisoes(T, base.entrada.inicio));
+      if (f.tela === 'destaques') return c.pendentes ? ['Espera a consulta', ''] : ['Pronto para copiar', 'hoje'];
+      if (!c.conferencia.ok) return ['Contas não batem', 'erro'];
+      if (c.pendentes) return [c.pendentes + (c.pendentes === 1 ? ' caso para decidir' : ' casos para decidir'), 'obra'];
+      return ['Pronto para postar', 'hoje'];
+    } catch (e) { return null; }
+  }
+
+  function seloDaFuncao(f, v) {
+    if (!f.tela) return selo('Em construção', 'obra');
+    if (v.dias === 0) { var s = situacao(f); return s ? selo(s[0], s[1]) : null; }
+    return selo(v.dias === null ? 'Disponível' : v.dias === 1 ? 'Amanhã' : DIAS_CURTOS[v.data.getDay()] + ', ' + ddmm(v.data));
+  }
+
+  /* Linha de lista do SSI: ícone, título, subtítulo, selo e seta. Sem href vira linha apagada (em construção). */
+  function linhaLink(href, nomeIcone, titulo, sub, seloEl) {
+    var li = el('li');
+    var a = el(href ? 'a' : 'div', 'b-linha' + (href ? '' : ' b-linha-off'));
+    if (href) a.href = href;
+    a.appendChild(icone(nomeIcone, 'b-ladrilho'));
+    var txt = el('span', 'b-linha-texto');
+    txt.appendChild(el('span', 'b-linha-titulo', titulo));
+    if (sub) txt.appendChild(el('span', 'b-linha-sub', sub));
+    a.appendChild(txt);
+    if (seloEl) a.appendChild(seloEl);
+    if (href) a.appendChild(icone('seta', 'b-seta'));
+    li.appendChild(a);
+    return li;
+  }
+
+  /* Linha de tarefa: borda de 3 px na cor da área, ícone em ladrilho tingido, verbo + objeto, o que a Central faz,
+     e o prazo à direita. Com `verbo` é a linha do "Agora"; sem ele, a da trilha do ministério. */
+  function linhaTarefa(m, f, v, opcoes) {
+    var op = opcoes || {}, link = f.tela ? '#' + m.id + '/' + f.id : FORUM + m.manual + '-';
+    var li = el('li');
+    var a = el('a', 'b-tarefa a-' + m.id + (v.dias === 0 ? ' b-tarefa-hoje' : '') + (f.tela ? '' : ' b-tarefa-obra'));
+    a.href = link;
+    if (!f.tela) { a.target = '_blank'; a.rel = 'noopener'; }
+    a.appendChild(icone(f.icone || 'lista', 'b-ladrilho b-ladrilho-area'));
+    var txt = el('span', 'b-tarefa-texto');
+    var t = el('span', 'b-tarefa-titulo');
+    if (op.verbo) t.appendChild(el('b', 'b-verbo', f.verbo + ' '));
+    t.appendChild(document.createTextNode(op.verbo ? f.nome.charAt(0).toLowerCase() + f.nome.slice(1) : f.nome));
+    txt.appendChild(t);
+    txt.appendChild(el('span', 'b-tarefa-sub', f.faz + (op.sufixo ? ' · ' + op.sufixo : '')));
+    a.appendChild(txt);
+    var lado = el('span', 'b-tarefa-lado');
+    var marca = op.dia ? el('span', 'b-tarefa-dia' + (v.dias === 0 ? ' b-tarefa-dia-hoje' : ''), textoDia(v)) : op.semData && f.tela && v.dias ? null : seloDaFuncao(f, v);
+    if (marca) lado.appendChild(marca);
+    if (op.dia && !f.tela) lado.appendChild(selo('Em construção', 'obra'));
+    lado.appendChild(icone('seta', 'b-seta'));
+    a.appendChild(lado);
+    li.appendChild(a);
+    return li;
+  }
+
+  function saudacao(hora) { return hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'; }
+
+  /* "Segunda-feira, 7 de dezembro": a data por extenso, sem o ano, na linha de contexto do Início. */
+  function dataCurta(d) {
+    var t = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return el('span', 'b-data', t.charAt(0).toUpperCase() + t.slice(1));
+  }
+
+  function tarefasDe(lista, ref) {
+    var itens = [];
+    lista.forEach(function (m) { m.funcoes.forEach(function (f) { itens.push({ m: m, f: f, v: proximaVez(f, ref) }); }); });
+    return itens;
+  }
+
+  /* Hoje: o que é "antes da consulta" vem primeiro, depois a ordem do ministério. */
+  function ordemHoje(a, b) { return (/antes/.test(a.f.nota || '') ? 0 : 1) - (/antes/.test(b.f.nota || '') ? 0 : 1); }
+
+  function blocoAgora(titulo, itens, lista, opcoes) {
+    var c = el('section', 'b-agora-bloco');
+    var cab = el('div', 'b-agora-cab');
+    cab.appendChild(tituloSecao(titulo, titulo === 'Hoje' ? 'relogio' : 'registro', 'b-agora-titulo'));
+    if (opcoes.conta) cab.appendChild(el('span', 'b-agora-conta', opcoes.conta));
+    c.appendChild(cab);
+    var ul = el('ul', 'b-tarefas');
+    itens.forEach(function (x) { ul.appendChild(linhaTarefa(x.m, x.f, x.v, { verbo: true, dia: opcoes.dia, sufixo: lista.length > 1 ? x.m.curto : '' })); });
+    c.appendChild(ul);
+    return c;
+  }
+
+  function linkFuncao(x) { return x.f.tela ? '#' + x.m.id + '/' + x.f.id : '#' + x.m.id; }
+
+  /* A próxima função com tela, em destaque e com um botão só: o primeiro passo do dia sem precisar ler a lista. */
+  function destaqueProxima(x) {
+    var s = el('section', 'b-proxima');
+    s.setAttribute('aria-labelledby', 'titulo-proxima');
+    var tx = el('div', 'b-proxima-texto');
+    tx.appendChild(el('p', 'b-proxima-sobre', 'Próxima função' + (x.v.dias ? ', ' + textoDia(x.v).toLowerCase() : '') + ' · ' + x.m.nome));
+    var h = el('h2', null, x.f.verbo + ' ' + x.f.nome.charAt(0).toLowerCase() + x.f.nome.slice(1));
+    h.id = 'titulo-proxima';
+    tx.appendChild(h);
+    tx.appendChild(el('p', 'b-proxima-faz', x.f.faz));
+    s.appendChild(tx);
+    var ir = el('a', 'b-botao b-proxima-ir', 'Começar');
+    ir.href = linkFuncao(x);
+    ir.setAttribute('aria-label', 'Começar: ' + x.f.nome);
+    ir.appendChild(icone('seta'));
+    s.appendChild(ir);
+    return s;
+  }
+
+  /* Esta semana: os próximos seis dias, só o nome de cada função, agrupados por dia. */
+  function blocoSemana(depois, varios) {
+    var dias = {}, ordem = [];
+    depois.filter(function (x) { return x.v.dias <= 6; }).forEach(function (x) {
+      if (!dias[x.v.dias]) { dias[x.v.dias] = []; ordem.push(x.v.dias); }
+      dias[x.v.dias].push(x);
+    });
+    if (!ordem.length) return null;
+    var a = el('aside', 'b-cartao b-semana-lado');
+    a.setAttribute('aria-labelledby', 'titulo-semana');
+    var h = tituloSecao('Esta semana', 'calendario');
+    h.id = 'titulo-semana';
+    a.appendChild(h);
+    ordem.forEach(function (k) {
+      var g = el('div', 'b-semana-dia');
+      g.appendChild(el('h3', null, textoDia(dias[k][0].v)));
+      var ul = el('ul');
+      dias[k].forEach(function (x) {
+        var li = el('li'), link = el('a');
+        link.href = linkFuncao(x);
+        link.appendChild(icone(x.f.icone || x.m.icone));
+        link.appendChild(el('span', null, x.f.nome + (varios ? ' · ' + x.m.curto : '')));
+        li.appendChild(link);
+        ul.appendChild(li);
+      });
+      g.appendChild(ul);
+      a.appendChild(g);
+    });
+    return a;
+  }
+
+  /* Início "Hoje" (variação B, escolha do Lucas em 13/12): data e saudação pequenas, a próxima função em destaque com um
+     botão, a lista do dia e a semana ao lado. Igual para todos os papéis; com mais de um ministério, cada linha diz qual. */
+  function telaInicio(raiz) {
+    var u = estado.usuario, lista = ministeriosDe(u), agora = agoraRef();
+    if (!u || !u.reconhecido) {
+      cabecalho(raiz, 'Conta não reconhecida', 'aviso');
+      raiz.appendChild(vazio('aviso', 'A Central não achou esta conta na listagem dos INS',
+        'Confira se entrou no fórum com a sua conta. Se estiver certa, peça a chave ao JokesD.'));
+      return;
+    }
+    var cab = el('header', 'b-hoje-cab b-ceu'), txt = el('div', 'b-hoje-cab-texto'), data = dataCurta(agora);
+    data.classList.add('b-sobretitulo');
+    txt.appendChild(data);
+    txt.appendChild(el('h1', null, saudacao(agora.getHours()) + ', ' + u.nick));
+    cab.appendChild(txt);
+    var selo = emblema();
+    selo.className = 'b-selo-ceu';
+    cab.appendChild(selo);
+    raiz.appendChild(cab);
+    if (!lista.length) {
+      raiz.appendChild(vazio('calendario', 'Seu nick não está na escala', 'Seu nick não está na escala do Ministério dos INS deste mês. Se isso estiver errado, fale com a liderança.',
+        botaoLink('#escala', 'Ver a escala do mês', 'lista')));
+      return;
+    }
+    var itens = tarefasDe(lista, agora), varios = lista.length > 1;
+    var hoje = itens.filter(function (x) { return x.v.dias === 0; }).sort(ordemHoje);
+    var depois = itens.filter(function (x) { return x.v.dias !== null && x.v.dias > 0; }).sort(function (a, b) { return a.v.dias - b.v.dias; });
+    var quandoFizer = itens.filter(function (x) { return x.v.dias === null && x.f.tela; });
+    var comTela = function (x) { return x.f.tela; };
+    var prox = hoje.filter(comTela)[0] || depois.filter(comTela)[0];
+    var grade = el('div', 'b-hoje'), col = el('div', 'b-hoje-principal');
+    if (prox) col.appendChild(destaqueProxima(prox));
+    if (hoje.length) col.appendChild(blocoAgora('Hoje', hoje, lista, { conta: hoje.length === 1 ? '1 função' : hoje.length + ' funções' }));
+    else {
+      var nada = el('section', 'b-agora-bloco');
+      nada.appendChild(tituloSecao('Hoje', 'relogio', 'b-agora-titulo'));
+      nada.appendChild(el('p', 'b-vazio', 'Nada pedindo você hoje.'));
+      col.appendChild(nada);
+    }
+    if (quandoFizer.length) col.appendChild(blocoAgora('Depois de cada função', quandoFizer, lista, { dia: true }));
+    var escala = blocoEscalaInicio();
+    if (escala) col.appendChild(escala);
+    grade.appendChild(col);
+    var semana = blocoSemana(depois, varios);
+    if (semana) grade.appendChild(semana);
+    raiz.appendChild(grade);
+  }
+
+  /* Escala do mês (18/12, pedido do Lucas: "Faz uma pagina pra ver a escala mensal"). Só o mês de hoje ("só o mes atual"),
+     lida da aba Contador da escala, que diz o ministério de cada um e não a função: por isso a tela agrupa por ministério.
+     Só leitura. O nick de quem está vendo ganha o selo "Você". */
+  function nomeDoMes(mes) {
+    var p = /^(\d{4})-(\d{2})$/.exec(mes || ''), d = p ? new Date(Number(p[1]), Number(p[2]) - 1, 15) : agoraRef();
+    return d.toLocaleDateString('pt-BR', { month: 'long' });
+  }
+  function pessoasNaEscala(e) {
+    return e && e.ministerios ? e.ministerios.reduce(function (s, g) { return s + g.pessoas.length; }, 0) : 0;
+  }
+  function blocoEscalaInicio() {
+    var e = estado.dados && estado.dados.escala, n = pessoasNaEscala(e);
+    if (!e) return null;
+    var s = el('section', 'b-agora-bloco');
+    s.appendChild(tituloSecao('Escala de ' + nomeDoMes(e.mes), 'lista', 'b-agora-titulo'));
+    s.appendChild(el('p', 'b-vazio', n ? (n === 1 ? '1 pessoa' : n + ' pessoas') + ' escaladas nos sete ministérios.' : 'A escala deste mês ainda está sem nomes.'));
+    s.appendChild(botaoLink('#escala', 'Ver a escala do mês', 'seta'));
+    return s;
+  }
+  function avatarEscala(nick) {
+    var u = estado.usuario || {}, eu = u.nick && u.nick.toLowerCase() === nick.toLowerCase();
+    var av = el('span', 'b-escala-avatar', nick.charAt(0).toUpperCase());
+    av.setAttribute('aria-hidden', 'true');
+    /* Na prévia os nicks são inventados: só quem está vendo tem visual; os outros ficam na inicial. */
+    var figura = eu && u.figura, exemplo = estado.dados && estado.dados.exemplo;
+    if (figura || !exemplo) {
+      var img = el('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.src = 'https://www.habbo.com.br/habbo-imaging/avatarimage?' + (figura ? 'figure=' + encodeURIComponent(figura) : 'user=' + encodeURIComponent(nick)) + '&headonly=1&direction=2&head_direction=3&size=m';
+      img.onerror = function () { img.remove(); };
+      av.appendChild(img);
+    }
+    return { av: av, eu: eu };
+  }
+  function telaEscala(raiz) {
+    var e = estado.dados && estado.dados.escala;
+    cabecalho(raiz, 'Escala de ' + nomeDoMes(e && e.mes), 'lista');
+    if (!e || !e.ministerios) {
+      raiz.appendChild(vazio('aviso', 'Sem a escala do mês', 'O servidor não mandou a escala. Recarregue a página; se continuar, a escala do Ministério pode estar fora do ar.'));
+      return;
+    }
+    var n = pessoasNaEscala(e);
+    raiz.appendChild(el('p', 'b-escala-nota', 'Quem está em cada ministério neste mês, pela Escala do Ministério. A função de cada dia fica na tela do ministério.'));
+    if (!n) {
+      raiz.appendChild(vazio('calendario', 'Ninguém escalado neste mês', 'A Escala do Ministério ainda não tem nomes para este mês. Quem monta a escala é a liderança.'));
+      return;
+    }
+    var grade = el('div', 'b-escala');
+    e.ministerios.forEach(function (g) {
+      var m = ministerio(g.id);
+      if (!m) return;
+      var c = el('section', 'b-cartao b-escala-min'), cab = el('div', 'b-agora-cab'), k = g.pessoas.length;
+      cab.appendChild(tituloSecao(m.nome, m.icone));
+      cab.appendChild(el('span', 'b-agora-conta', k === 1 ? '1 pessoa' : k + ' pessoas'));
+      c.appendChild(cab);
+      if (!k) c.appendChild(el('p', 'b-vazio', 'Ninguém escalado.'));
+      else {
+        var ul = el('ul', 'b-escala-lista');
+        g.pessoas.forEach(function (p) {
+          var li = el('li', 'b-escala-pessoa'), a = avatarEscala(p.nick), txt = el('span', 'b-escala-texto');
+          li.appendChild(a.av);
+          txt.appendChild(el('span', 'b-escala-nick', p.nick));
+          txt.appendChild(el('span', 'b-escala-cargo', p.cargo || 'Fora da listagem'));
+          li.appendChild(txt);
+          if (a.eu) { li.classList.add('b-escala-eu'); li.appendChild(selo('Você', 'hoje', 'pessoa')); }
+          ul.appendChild(li);
+        });
+        c.appendChild(ul);
+      }
+      grade.appendChild(c);
+    });
+    raiz.appendChild(grade);
+  }
+
+  /* Trilha da semana: os próximos sete dias a partir de hoje, um grupo por dia com as funções que caem nele (as do mês
+     também, no dia em que caem). "Todo dia" vem num grupo só, no topo; depois dos sete dias, "Mais adiante" com a data
+     das funções do mês que ainda não caíram; por fim, "Depois de cada função". */
+  function gruposPorDia(m, ref) {
+    var grupos = [], base = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 12), vistas = [];
+    var todo = m.funcoes.filter(function (f) { return f.dias && f.dias.todo; });
+    if (todo.length) grupos.push({ chave: 'Todo dia', v: { dias: 0, data: base }, itens: todo.map(function (f) { vistas.push(f); return { f: f, v: { dias: 0, data: base } }; }) });
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i, 12), v = { dias: i, data: d };
+      var fs = m.funcoes.filter(function (f) { return !(f.dias && f.dias.todo) && caiEm(f, d); });
+      if (!fs.length) continue;
+      fs.forEach(function (f) { if (vistas.indexOf(f) < 0) vistas.push(f); });
+      grupos.push({ chave: i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : DIAS[d.getDay()] + ', ' + ddmm(d), v: v, itens: fs.map(function (f) { return { f: f, v: v }; }) });
+    }
+    var adiante = m.funcoes.filter(function (f) { return f.dias && vistas.indexOf(f) < 0; }).map(function (f) { return { f: f, v: proximaVez(f, ref) }; })
+      .sort(function (a, b) { return a.v.dias - b.v.dias; });
+    if (adiante.length) grupos.push({ chave: 'Mais adiante', v: { dias: 99, data: null }, itens: adiante, adiante: true });
+    var depois = m.funcoes.filter(function (f) { return !f.dias; });
+    if (depois.length) grupos.push({ chave: 'Depois de cada função', v: { dias: null, data: null }, itens: depois.map(function (f) { return { f: f, v: { dias: null, data: null } }; }) });
+    return grupos;
+  }
+
+  /* Faixa de cima do ministério (topo de página do System): sobretítulo, título, linha de contexto, o número de hoje com o
+     Manual e o emblema do Ministério à direita. */
+  function banner(op) {
+    var b = el('header', 'b-banner b-ceu' + (op.area ? ' b-banner-min a-' + op.area : '') + (op.curto ? ' b-banner-curto' : ''));
+    var arte = el('div', 'b-banner-arte');
+    arte.appendChild(op.arte);
+    b.appendChild(arte);
+    var tx = el('div', 'b-banner-texto');
+    tx.appendChild(el('p', 'b-banner-sobre', op.sobre));
+    tx.appendChild(el('h1', null, op.titulo));
+    if (op.sub) {
+      var sub = el('p', 'b-banner-sub');
+      [].concat(op.sub).filter(Boolean).forEach(function (x, i) {
+        if (i) sub.appendChild(el('span', 'b-banner-ponto', '·'));
+        sub.appendChild(typeof x === 'string' ? el('span', null, x) : x);
+      });
+      tx.appendChild(sub);
+    }
+    b.appendChild(tx);
+    if (op.lado) { var l = el('div', 'b-banner-lado'); l.appendChild(op.lado); b.appendChild(l); }
+    return b;
+  }
+
+  function emblema() {
+    var img = el('img', 'b-emblema');
+    img.src = ativo('design/assets/ins-ministerio.gif');
+    img.alt = '';
+    img.width = 78;
+    img.height = 78;
+    return img;
+  }
+
+  function numeroBanner(n, rotulo) {
+    var d = el('div', 'b-banner-num');
+    d.appendChild(el('b', null, String(n)));
+    d.appendChild(el('span', null, rotulo));
+    return d;
+  }
+
+  /* Abas do ministério: Semana e uma por grupo de função (pedido do Lucas, 07/12: "uma aba por função"). */
+  var ABAS = [
+    { id: 'consultas', nome: 'Consultas', icone: 'lista' },
+    { id: 'destaques', nome: 'Destaques', icone: 'estrela' },
+    { id: 'bots', nome: 'Bots', icone: 'bot' },
+    { id: 'registro', nome: 'Registro', icone: 'registro' },
+    { id: 'ranking', nome: 'Ranking', icone: 'estrela' },
+    { id: 'negativos', nome: 'Negativos', icone: 'aviso' },
+    { id: 'medalhas', nome: 'Medalhas', icone: 'moeda' }
+  ];
+
+  function abasDe(m, ref) {
+    var lista = [{ id: 'semana', nome: 'Semana', icone: 'calendario', href: '#' + m.id, hoje: 0 }];
+    ABAS.forEach(function (a) {
+      var fs = m.funcoes.filter(function (f) { return f.aba === a.id; });
+      if (!fs.length) return;
+      var primeira = fs.filter(function (f) { return f.tela; })[0];
+      lista.push({ id: a.id, nome: a.nome, icone: a.icone, href: primeira ? '#' + m.id + '/' + primeira.id : FORUM + m.manual + '-',
+        hoje: fs.filter(function (f) { return f.tela && caiHoje(f, ref); }).length });
+    });
+    return lista;
+  }
+
+  function barraAbas(m, abaAtual) {
+    var nav = el('nav', 'b-abas');
+    nav.setAttribute('aria-label', 'Abas de ' + m.nome);
+    var ul = el('ul');
+    abasDe(m, agoraRef()).forEach(function (a) {
+      var li = el('li');
+      var link = el('a', 'b-aba');
+      link.href = a.href;
+      link.appendChild(icone(a.icone));
+      link.appendChild(el('span', 'b-aba-nome', a.nome));
+      if (a.hoje) {
+        link.appendChild(el('span', 'b-aba-conta', String(a.hoje)));
+        link.appendChild(el('span', 'b-so-leitor', a.hoje === 1 ? ' função hoje' : ' funções hoje'));
+      }
+      if (a.id === abaAtual) link.setAttribute('aria-current', 'page');
+      li.appendChild(link);
+      ul.appendChild(li);
+    });
+    nav.appendChild(ul);
+    return nav;
+  }
+
+  /* Dentro de uma aba com mais de uma tela (Consultas): botões de segmento. Em construção abre o manual. */
+  function subAbas(m, fAtual) {
+    var fs = m.funcoes.filter(function (f) { return f.aba === fAtual.aba; });
+    if (fs.length < 2 || !fAtual.aba) return null;
+    var nav = el('nav', 'b-subabas');
+    nav.setAttribute('aria-label', 'Telas de ' + (ABAS.filter(function (a) { return a.id === fAtual.aba; })[0] || {}).nome);
+    fs.forEach(function (f) {
+      var a = el('a', 'b-subaba' + (f.tela ? '' : ' b-subaba-obra'));
+      a.href = f.tela ? '#' + m.id + '/' + f.id : FORUM + m.manual + '-';
+      if (!f.tela) { a.target = '_blank'; a.rel = 'noopener'; }
+      a.appendChild(icone(f.icone || 'lista'));
+      a.appendChild(el('span', null, f.curto || f.nome));
+      if (!f.tela) a.appendChild(el('span', 'b-subaba-nota', 'manual'));
+      if (f === fAtual) a.setAttribute('aria-current', 'page');
+      nav.appendChild(a);
+    });
+    return nav;
+  }
+
+  /* Faixa e abas de cima de toda página do ministério. */
+  function topoMinisterio(raiz, m, abaAtual) {
+    var agora = agoraRef(), u = estado.usuario, n = hojeDoMinisterio(m, agora);
+    var lado = el('div', 'b-banner-lado-col');
+    if (m.funcoes.length) lado.appendChild(numeroBanner(n, n === 1 ? 'função hoje' : 'funções hoje'));
+    raiz.appendChild(banner({ arte: emblema(), area: m.id, sobre: 'Ministério dos INS', titulo: m.nome, sub: abaAtual === 'semana' ? PAPEL[u.papel] : '', lado: lado, curto: abaAtual !== 'semana' }));
+    if (abasDe(m, agora).length > 1) raiz.appendChild(barraAbas(m, abaAtual));
+  }
+
+  /* Aba Semana: as funções agrupadas por dia, o dia de hoje em destaque, com a situação real na linha. */
+  function telaMinisterio(raiz, m) {
+    var agora = agoraRef();
+    topoMinisterio(raiz, m, 'semana');
+    if (!m.funcoes.length) {
+      raiz.appendChild(vazio('manual', 'Ainda sem função na Central', 'Por enquanto, siga o manual do ministério.'));
+      return;
+    }
+    var exporta = blocoExportar(m);
+    if (exporta) raiz.appendChild(exporta);
+    var ol = el('ol', 'b-semana-trilha');
+    gruposPorDia(m, agora).forEach(function (g) {
+      var hoje = g.v.dias === 0;
+      var li = el('li', 'b-dia a-' + m.id + (hoje ? ' b-dia-hoje' : ''));
+      var cab = el('div', 'b-dia-cab');
+      cab.appendChild(tituloSecao(g.chave, 'calendario'));
+      cab.appendChild(el('span', 'b-dia-fio'));
+      if (g.v.dias === null) cab.appendChild(el('span', 'b-dia-quando', 'Sempre que acontecer'));
+      li.appendChild(cab);
+      var ul = el('ul', 'b-tarefas');
+      g.itens.forEach(function (x) {
+        var nota = [x.f.nota, g.adiante ? x.f.quando.toLowerCase() : ''].filter(Boolean).join(' · ');
+        ul.appendChild(linhaTarefa(m, x.f, x.v, { sufixo: nota, semData: !g.adiante }));
+      });
+      li.appendChild(ul);
+      ol.appendChild(li);
+    });
+    raiz.appendChild(ol);
+  }
+  /* Vestiário dos bots: do visual do destaque (figureString) e do catálogo oficial (dados/figuredata.json, de
+     ferramentas/gera_figuredata.py) sai onde fica cada peça e cada cor no editor do jogo.
+     Regras calibradas no jogo em 07/12/2026 (memória reference_visual_do_habbo_peca_por_peca):
+     PEÇA: sets do gênero ou U, selecionáveis e não comprados; HC primeiro, depois grátis; id maior primeiro;
+           6 por fileira; o X de tirar ocupa a 1ª casa quando a peça não é obrigatória (mand_<g>_<hc> = 0).
+     COR: cores selecionáveis da paleta em ordem de index, 20 por fileira. */
+  var PECAS = [
+    { tipo: 'hd', nome: 'Rosto e pele', aba: 'Corpo', icone: 0 },
+    { tipo: 'hr', nome: 'Cabelo', aba: 'Cabeça', icone: 1 },
+    { tipo: 'ha', nome: 'Chapéu', aba: 'Cabeça', icone: 2 },
+    { tipo: 'he', nome: 'Acessório de cabeça', aba: 'Cabeça', icone: 3 },
+    { tipo: 'ea', nome: 'Óculos', aba: 'Cabeça', icone: 4 },
+    { tipo: 'fa', nome: 'Acessório de rosto', aba: 'Cabeça', icone: 5 },
+    { tipo: 'ch', nome: 'Camisa', aba: 'Tronco', icone: 1 },
+    { tipo: 'cp', nome: 'Estampa', aba: 'Tronco', icone: 2 },
+    { tipo: 'cc', nome: 'Casaco', aba: 'Tronco', icone: 3 },
+    { tipo: 'ca', nome: 'Acessório de peito', aba: 'Tronco', icone: 4 },
+    { tipo: 'lg', nome: 'Calça', aba: 'Pernas', icone: 1 },
+    { tipo: 'sh', nome: 'Sapato', aba: 'Pernas', icone: 2 },
+    { tipo: 'wa', nome: 'Cinto', aba: 'Pernas', icone: 3 }
+  ];
+  var POR_FILEIRA_PECA = 6, POR_FILEIRA_COR = 20;
+
+  /* "hr-828-61.hd-180-1" vira [{tipo:'hr', set:828, cores:[61]}, ...]. */
+  function lerFigura(figura) {
+    return String(figura || '').split('.').map(function (p) {
+      var x = p.split('-');
+      return { tipo: x[0], set: parseInt(x[1], 10), cores: x.slice(2).filter(Boolean).map(function (c) { return parseInt(c, 10); }) };
+    }).filter(function (p) { return p.tipo && !isNaN(p.set); });
+  }
+
+  function casaEm(n, porFileira) { return { casa: n, fileira: Math.ceil(n / porFileira), coluna: (n - 1) % porFileira + 1 }; }
+
+  function setDe(catalogo, tipo, id) {
+    var t = catalogo.tipos[tipo];
+    return t ? t.sets.filter(function (s) { return s[0] === id; })[0] || null : null;
+  }
+
+  /* O gênero vem do rosto (hd), que é M ou F no catálogo. */
+  function generoDe(catalogo, partes) {
+    var hd = partes.filter(function (p) { return p.tipo === 'hd'; })[0];
+    var s = hd && setDe(catalogo, 'hd', hd.set);
+    return s && s[1] !== 'U' ? s[1] : 'M';
+  }
+
+  function posicaoPeca(catalogo, tipo, id, genero, hc) {
+    var t = catalogo.tipos[tipo], s = setDe(catalogo, tipo, id);
+    if (!t || !s) return { situacao: 'fora' };
+    if (s[3]) return { situacao: 'comprada', hc: !!s[2] };
+    var lista = t.sets.filter(function (x) { return (x[1] === genero || x[1] === 'U') && !x[3]; });
+    lista.sort(function (a, b) { return ((a[2] ? 0 : 1) - (b[2] ? 0 : 1)) || (b[0] - a[0]); });
+    var i = lista.map(function (x) { return x[0]; }).indexOf(id);
+    if (i < 0) return { situacao: 'fora' };
+    var comX = !t.mand[genero.toLowerCase() + (hc ? '1' : '0')];
+    var p = casaEm(i + 1 + (comX ? 1 : 0), POR_FILEIRA_PECA);
+    p.situacao = 'grade';
+    p.comX = comX;
+    p.hc = !!s[2];
+    return p;
+  }
+
+  function posicaoCor(catalogo, tipo, idCor) {
+    var t = catalogo.tipos[tipo], paleta = t && catalogo.paletas[t.paleta];
+    if (!paleta) return null;
+    var i = paleta.map(function (c) { return c[0]; }).indexOf(idCor);
+    if (i < 0) return { situacao: 'fora' };
+    var p = casaEm(i + 1, POR_FILEIRA_COR);
+    p.situacao = 'paleta';
+    p.hex = '#' + paleta[i][3];
+    p.hc = !!paleta[i][2];
+    return p;
+  }
+
+  /* Cor pela posição corrida na paleta de um tipo (para a cor do brevê que o Regimento manda). */
+  function corNaCasa(catalogo, tipo, casa) {
+    var t = catalogo.tipos[tipo], c = t && catalogo.paletas[t.paleta][casa - 1];
+    if (!c) return null;
+    var p = casaEm(casa, POR_FILEIRA_COR);
+    p.hex = '#' + c[3];
+    p.hc = !!c[2];
+    return p;
+  }
+
+  /* Lista das peças na ordem das abas do editor, com peça, cores e avisos de HC e de loja. */
+  function vestiario(figura, catalogo, hc) {
+    var partes = lerFigura(figura), genero = generoDe(catalogo, partes);
+    var pecas = [];
+    PECAS.forEach(function (ref) {
+      var p = partes.filter(function (x) { return x.tipo === ref.tipo; })[0];
+      if (!p) return;
+      pecas.push({
+        tipo: ref.tipo, nome: ref.nome, aba: ref.aba, icone: ref.icone, set: p.set, figura: [p.tipo, p.set].concat(p.cores).join('-'),
+        peca: posicaoPeca(catalogo, p.tipo, p.set, genero, hc),
+        cores: p.cores.map(function (c) { return posicaoCor(catalogo, p.tipo, c); })
+      });
+    });
+    return { genero: genero, pecas: pecas };
+  }
+  /* Bots dos destaques: a Central lê o visual de cada destaque e diz onde está cada peça e cada cor no editor.
+     Quem configura veste igual e usa "Copiar os meus visuais" no wired; a fala sai pronta para colar. */
+  var IMAGER = 'https://www.habbo.com.br/habbo-imaging/avatarimage?figure=';
+  var CATALOGO_VELHO_DIAS = 7;
+
+  function carregarCatalogo() {
+    if (estado.catalogo) return Promise.resolve(estado.catalogo);
+    var url = (document.querySelector('meta[name="catalogo"]') || {}).content || ativo('dados/figuredata.json');
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('catálogo de roupas não abriu (' + r.status + ')');
+      return r.json();
+    }).then(function (c) { estado.catalogo = c; return c; });
+  }
+
+  /* Prévia: visual de mentira do exemplo. No fórum: API pública do Habbo BR, que aceita o policiarcc.com. */
+  function buscarFigura(nick) {
+    if (estado.dados.figuras) {
+      var f = estado.dados.figuras[nick];
+      return f ? Promise.resolve(f) : Promise.reject(new Error('sem visual de exemplo para ' + nick));
+    }
+    return fetch('https://www.habbo.com.br/api/public/users?name=' + encodeURIComponent(nick)).then(function (r) {
+      if (r.status === 404) throw new Error(nick + ' não foi achado no Habbo BR');
+      if (!r.ok) throw new Error('o Habbo não respondeu (' + r.status + ')');
+      return r.json();
+    }).then(function (u) {
+      if (!u.figureString) throw new Error('o perfil de ' + nick + ' está fechado');
+      return u.figureString;
+    });
+  }
+
+  function amostra(hex, classe) {
+    var s = el('span', classe || 'b-amostra');
+    s.style.background = hex;
+    s.setAttribute('aria-hidden', 'true');
+    return s;
+  }
+
+  function ordinal(n) { return n + 'º'; }
+
+  /* Foto da peça: o imager do Habbo veste só o rosto da pessoa e a peça, e a moldura mostra a parte do corpo dela. */
+  var REGIAO = { hd: 'cabeca', hr: 'cabeca', ha: 'cabeca', he: 'cabeca', ea: 'cabeca', fa: 'cabeca', ch: 'tronco', cp: 'tronco', cc: 'tronco', ca: 'tronco', lg: 'pernas', sh: 'pes', wa: 'pernas' };
+  function fotoPeca(p, rosto) {
+    var regiao = REGIAO[p.tipo] || 'tronco', cabeca = regiao === 'cabeca';
+    var partes = p.tipo === 'hd' ? [p.figura] : [rosto, p.figura].filter(Boolean);
+    var caixa = el('span', 'b-peca-foto b-peca-' + regiao);
+    var img = el('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = IMAGER + encodeURIComponent(partes.join('.')) + (cabeca ? '&headonly=1&size=l' : '&size=l') + '&direction=2&head_direction=2';
+    img.onerror = function () { caixa.classList.add('b-peca-sem'); img.remove(); };
+    caixa.appendChild(img);
+    return caixa;
+  }
+
+  /* Mapa da grade de peças do editor (6 por fileira), com a casa certa acesa e o X quando a peça pode sair. */
+  function mapaPeca(pos) {
+    var m = el('span', 'b-mapa b-mapa-peca');
+    m.setAttribute('aria-hidden', 'true');
+    var total = pos.fileira * 6;
+    for (var i = 1; i <= total; i++) {
+      var c = el('i', i === pos.casa ? 'b-mapa-alvo' : (pos.comX && i === 1 ? 'b-mapa-x' : null));
+      m.appendChild(c);
+    }
+    return m;
+  }
+
+  /* A paleta inteira do tipo (20 por fileira), com as cores de verdade e a escolhida marcada. */
+  function mapaCor(paleta, pos) {
+    var m = el('span', 'b-mapa b-mapa-cor');
+    m.setAttribute('aria-hidden', 'true');
+    paleta.forEach(function (c, i) {
+      var q = el('i', i + 1 === pos.casa ? 'b-mapa-alvo' : null);
+      q.style.background = '#' + c[3];
+      m.appendChild(q);
+    });
+    return m;
+  }
+
+  function blocoPeca(p) {
+    var d = el('div', 'b-vest-pos');
+    d.appendChild(el('span', 'b-vest-rotulo', 'Peça'));
+    if (p.situacao === 'grade') {
+      d.appendChild(el('span', 'b-vest-valor', 'fileira ' + p.fileira + ', coluna ' + p.coluna));
+      d.appendChild(el('small', null, p.casa + 'ª casa' + (p.comX ? ', contando o X' : '')));
+      d.appendChild(mapaPeca(p));
+    } else if (p.situacao === 'comprada') {
+      d.appendChild(el('span', 'b-vest-valor', 'no fim da grade'));
+      d.appendChild(el('small', null, 'peça comprada, com o cabide'));
+    } else {
+      d.appendChild(el('span', 'b-vest-valor', 'fora do editor'));
+      d.appendChild(el('small', null, 'confira no jogo'));
+    }
+    return d;
+  }
+
+  function blocoCor(c, i, paleta) {
+    var d = el('div', 'b-vest-pos');
+    var rot = el('span', 'b-vest-rotulo', i ? '2ª cor' : 'Cor');
+    if (c && c.hex) rot.insertBefore(amostra(c.hex, 'b-amostra-mini'), rot.firstChild);
+    d.appendChild(rot);
+    if (c && c.situacao === 'paleta') {
+      d.appendChild(el('span', 'b-vest-valor', 'fileira ' + c.fileira + ', coluna ' + c.coluna));
+      d.appendChild(el('small', null, i ? 'paleta da direita, a conferir' : c.casa + 'ª cor da paleta'));
+      if (paleta && !i) d.appendChild(mapaCor(paleta, c));
+    } else {
+      d.appendChild(el('span', 'b-vest-valor', 'fora da paleta'));
+    }
+    return d;
+  }
+
+  function linhaPeca(p, cat, rosto) {
+    var li = el('li', 'b-vest-linha');
+    var t = cat.tipos[p.tipo], paleta = t && cat.paletas[t.paleta];
+    li.appendChild(fotoPeca(p, rosto));
+    var nome = el('div', 'b-vest-nome');
+    nome.appendChild(el('span', 'b-linha-titulo', p.nome));
+    nome.appendChild(el('small', null, 'aba ' + p.aba + (p.icone ? ', ' + ordinal(p.icone) + ' ícone' : '')));
+    var selos = el('div', 'b-vest-selos');
+    if (p.peca.situacao === 'comprada') selos.appendChild(selo('Comprada', 'erro'));
+    if (p.peca.hc) selos.appendChild(selo('Peça de HC', 'obra'));
+    if (p.cores.some(function (c) { return c && c.hc; })) selos.appendChild(selo('Cor de HC', 'obra'));
+    if (!selos.childNodes.length) selos.appendChild(selo('Livre', 'hoje'));
+    nome.appendChild(selos);
+    li.appendChild(nome);
+    li.appendChild(blocoPeca(p.peca));
+    p.cores.forEach(function (c, i) { li.appendChild(blocoCor(c, i, paleta)); });
+    return li;
+  }
+
+  function cartaoBot(b, cat, raiz) {
+    var c = el('section', 'b-cartao b-bot');
+    var topo = el('div', 'b-bot-topo');
+    var foto = el('span', 'b-bot-foto');
+    topo.appendChild(foto);
+    var tit = el('div', 'b-linha-texto');
+    tit.appendChild(tituloSecao(b.nick, 'pessoa'));
+    tit.appendChild(el('span', 'b-linha-sub', 'Bot ' + b.bot + ' · ' + b.lugar));
+    topo.appendChild(tit);
+    var resumo = el('div', 'b-vest-selos');
+    topo.appendChild(resumo);
+    c.appendChild(topo);
+    var corpo = el('div', 'b-bot-corpo');
+    corpo.appendChild(el('p', 'b-vazio', 'Lendo o visual de ' + b.nick + '…'));
+    c.appendChild(corpo);
+    var falas = el('ul', 'b-linhas');
+    falas.appendChild(linhaCopiar('Fala do bot', 'Olá, sou o ' + b.cargo + ' ' + b.nick + ', destaque ' + (b.periodo || 'semanal') + ' da Companhia dos Instrutores!'));
+    c.appendChild(falas);
+    raiz.appendChild(c);
+
+    function montar() {
+      corpo.textContent = '';
+      corpo.appendChild(el('p', 'b-vazio', 'Lendo o visual de ' + b.nick + '…'));
+      buscarFigura(b.nick).then(function (figura) {
+        var v = vestiario(figura, cat, estado.vestirComHc !== false);
+        foto.textContent = '';
+        var img = el('img');
+        img.alt = 'Visual de ' + b.nick;
+        img.src = IMAGER + encodeURIComponent(figura) + '&direction=2&head_direction=3&size=m';
+        img.onerror = function () { foto.textContent = ''; };
+        foto.appendChild(img);
+        resumo.textContent = '';
+        var hc = v.pecas.filter(function (p) { return p.peca.hc || p.cores.some(function (x) { return x && x.hc; }); }).length;
+        var loja = v.pecas.filter(function (p) { return p.peca.situacao === 'comprada'; }).length;
+        if (hc) resumo.appendChild(selo(hc + ' com HC', 'obra'));
+        if (loja) resumo.appendChild(selo(loja + (loja === 1 ? ' comprada' : ' compradas'), 'erro'));
+        if (!hc && !loja) resumo.appendChild(selo('Tudo livre', 'hoje'));
+        corpo.textContent = '';
+        var ul = el('ul', 'b-vest');
+        var rosto = lerFigura(figura).filter(function (x) { return x.tipo === 'hd'; }).map(function (x) { return ['hd', x.set].concat(x.cores).join('-'); })[0];
+        v.pecas.forEach(function (p) { ul.appendChild(linhaPeca(p, cat, rosto)); });
+        corpo.appendChild(ul);
+      }).catch(function (e) {
+        corpo.textContent = '';
+        var p = el('p', 'b-erro', 'Não deu para ler o visual: ' + e.message + '.');
+        var b2 = botaoComIcone('b-botao-sec', 'atualizar', 'Tentar de novo');
+        b2.type = 'button';
+        b2.addEventListener('click', montar);
+        corpo.appendChild(p);
+        corpo.appendChild(b2);
+      });
+    }
+    montar();
+  }
+
+  /* O que a tela diz sobre o bot do Capacitador quando não há cartão (ou há empate para o ministro marcar). */
+  function avisoBotCap(b, cap) {
+    var s = el('div');
+    if (!b) { s.appendChild(el('p', 'b-nota', 'Capacitador destaque: a consulta da quinzena não veio agora. Abra a Consulta dos Capacitadores ou tente Atualizar.')); return s; }
+    if (b.mesmo) { s.appendChild(el('p', 'b-nota', 'Capacitador destaque: ' + b.nick + ' é o 1º de novo. O bot fica como está.')); return s; }
+    if (!b.nick && !b.empatados.length) { s.appendChild(el('p', 'b-nota', 'Capacitador destaque: ninguém cumpriu a meta na quinzena, então não há bot novo.')); return s; }
+    if (!b.empatados.length) return s;
+    var d = leDecisoes('CAP', cap.entrada.inicio);
+    var caso = el('section', 'b-cartao b-precisa');
+    caso.appendChild(tituloSecao('Empate no 1º lugar dos Capacitadores', 'balanca'));
+    caso.appendChild(el('p', 'b-nota', b.empatados.join(', ') + ' empataram em pontos e capacitações. A Central não desempata: marque quem vai para o bot.'));
+    var acoes = el('div', 'b-caso-acoes');
+    b.empatados.forEach(function (n) {
+      acoes.appendChild(botaoCaso(n, 'vai para o bot do Capacitador', d.bot === n, function () { d.bot = n; guardaDecisoes('CAP', cap.entrada.inicio, d); navegar(); }));
+    });
+    caso.appendChild(acoes);
+    s.appendChild(caso);
+    return s;
+  }
+
+  function telaBots(raiz) {
+    var ins = estado.dados.ins.resultado.faixas.Destaques, av = estado.dados.av.resultado.faixas.Positivo;
+    raiz.appendChild(semana(estado.dados.ins.resultado));
+    regiaoAnuncio(raiz);
+    var bots = [];
+    if (ins[0]) bots.push({ bot: 'Destaque_INS', nick: ins[0].nick, cargo: 'Instrutor', lugar: '1º lugar dos Instrutores' });
+    if (ins[1]) bots.push({ bot: 'Destaque_INS2', nick: ins[1].nick, cargo: 'Instrutor', lugar: '2º lugar dos Instrutores' });
+    if (av[0]) bots.push({ bot: 'Destaque do AV', nick: av[0].nick, cargo: 'Avaliador', lugar: '1º lugar dos Avaliadores' });
+    var cap = consultaCapSalva(), botCap = cap ? botCapacitador(cap.resultado, cap.entrada.quinzenas) : null;
+    if (botCap) {
+      var escolhido = botCap.nick || (botCap.empatados.indexOf(leDecisoes('CAP', cap.entrada.inicio).bot) >= 0 ? leDecisoes('CAP', cap.entrada.inicio).bot : '');
+      var periodoCap = 'quinzena de ' + dataBr(cap.entrada.inicio).substring(0, 5) + ' a ' + dataBr(cap.entrada.fim).substring(0, 5);
+      if (escolhido && !botCap.mesmo) bots.push({ bot: 'do Capacitador destaque', nick: escolhido, cargo: 'Capacitador', lugar: '1º lugar dos Capacitadores, ' + periodoCap, periodo: 'quinzenal' });
+    }
+
+    var area = el('div');
+    raiz.appendChild(area);
+    area.appendChild(el('p', 'b-vazio', 'Abrindo o catálogo de roupas do Habbo…'));
+    carregarCatalogo().then(function (cat) {
+      area.textContent = '';
+      var info = el('section', 'b-cartao b-vest-info');
+      var dias = Math.floor((Date.now() - new Date(cat.baixado + 'T12:00:00').getTime()) / 864e5);
+      var linhaCat = el('p', 'b-nota', 'Catálogo de roupas de ' + dataBr(cat.baixado) + '. ');
+      if (dias > CATALOGO_VELHO_DIAS) linhaCat.appendChild(selo('Catálogo com ' + dias + ' dias: peça nova muda as posições', 'obra'));
+      info.appendChild(linhaCat);
+      var marca = el('label', 'b-marcar');
+      var caixa = el('input');
+      caixa.type = 'checkbox';
+      caixa.checked = estado.vestirComHc !== false;
+      caixa.addEventListener('change', function () { estado.vestirComHc = caixa.checked; navegar(); });
+      marca.appendChild(caixa);
+      marca.appendChild(el('span', null, 'Quem veste o bot tem HC (muda o X da camisa e quais peças aparecem)'));
+      info.appendChild(marca);
+      var breve = corNaCasa(cat, 'he', 68);
+      if (breve) {
+        var pb = el('p', 'b-nota');
+        pb.appendChild(amostra(breve.hex, 'b-amostra-mini'));
+        pb.appendChild(document.createTextNode(' Brevê do bot: cor do cargo, não a da pessoa. Instrutor e Avaliador: fileira ' + breve.fileira + ', coluna ' + breve.coluna + ' (Regimento, Art. 3º).'));
+        info.appendChild(pb);
+      }
+      var breveCap = corNaCasa(cat, 'he', 71);
+      if (breveCap && botCap) {
+        var pc = el('p', 'b-nota');
+        pc.appendChild(amostra(breveCap.hex, 'b-amostra-mini'));
+        pc.appendChild(document.createTextNode(' Capacitador: fileira ' + breveCap.fileira + ', coluna ' + breveCap.coluna + ' (71ª cor, Regimento, Art. 3º).'));
+        info.appendChild(pc);
+      }
+      info.appendChild(el('p', 'b-nota', 'O visual vem do perfil de hoje. Se o destaque estiver sem farda, compare com a arte da semana antes de vestir.'));
+      area.appendChild(info);
+      bots.forEach(function (b) { cartaoBot(b, cat, area); });
+      var roteiro = el('sl-details');
+      resumo(roteiro, 'Roteiro no corredor', 'mensagem');
+      roteiro.appendChild(passos(['Digite :bot1.', 'Vista as peças do destaque e, no wired "Bot muda de roupa", clique em "Copiar os meus visuais" e em Pronto.', 'No wired "Bot fala a todos os usuários", cole a fala do cartão.', 'No fim, digite :bot2.']));
+      area.appendChild(roteiro);
+      area.appendChild(cartaoRegistro('bots', registroDaSemana(), { passo: true }));
+      area.appendChild(avisoBotCap(botCap, cap));
+    }).catch(function (e) {
+      area.textContent = '';
+      area.appendChild(vazio('aviso', 'Catálogo de roupas não abriu', e.message + '. Tente Atualizar.'));
+    });
+  }
+/**
+ * Consulta.gs: as contas da consulta semanal dos INS (Instrutores) e dos AV (Avaliadores).
+ * Só funções puras: recebem dados, devolvem dados. Não leem planilha, não usam rede, não gravam nada.
+ * Quem lê a planilha é o Codigo.gs. Spec: docs/specs/2026-12-07-consulta-semanal-ins-av.
+ * Datas são texto AAAA-MM-DD (comparação por texto basta). Regras: CONTEXT.md.
+ */
+
+var META_PONTOS = 6;
+var PESOS_INS = { CFSd: 3, CFC1: 2, CFC2: 2 };
+var PESOS_AV = { CFSd: 4, CFC1: 4, CFC2: 4, CDI: 2, CFSdAplicado: 1 };
+var FAIXAS_INS = [
+  { nome: 'Excelente', min: 16 },
+  { nome: 'Bom', min: 11 },
+  { nome: 'Positivo', min: META_PONTOS }
+];
+var MAX_EXTRA_POR_PESSOA = 3;
+var QTD_DESTAQUES = 3;
+var TAGS_CRUAS = ['div', 's', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th', 'indent', 'noparse', 'hide', 'scroll', 'updown', 'rand', 'flipv', 'fliph', 'blur'];
+var TAGS_ABERTAS = ['b', 'i', 'u', 'center', 'left', 'right', 'size', 'font', 'color', 'spoiler', 'url', 'table', 'tr', 'td', 'quote', 'strike', 'img'];
+
+// ---------- nick ----------
+
+/** True se a e b diferem por no máximo um erro: letra a mais, a menos, trocada ou duas vizinhas invertidas. */
+function umErroDeDigitacao_(a, b) {
+  if (a === b) return true;
+  var la = a.length, lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  var i = 0;
+  while (i < la && i < lb && a.charAt(i) === b.charAt(i)) i++;
+  if (la === lb) {
+    if (a.substring(i + 1) === b.substring(i + 1)) return true;
+    return a.charAt(i) === b.charAt(i + 1) && a.charAt(i + 1) === b.charAt(i) && a.substring(i + 2) === b.substring(i + 2);
+  }
+  return la > lb ? a.substring(i + 1) === b.substring(i) : b.substring(i + 1) === a.substring(i);
+}
+
+/**
+ * Descobre de quem é o nick escrito. Devolve { nick, como } com como = 'igual' | 'maiuscula' | 'digitacao'
+ * | 'sem dono' | 'ambiguo'. Nick curto (menos de 5 letras) não aceita erro de digitação: só maiúscula.
+ * Frase no lugar do nick ("o horario foi 00:15") não tem dono parecido e fica 'sem dono'.
+ */
+function normalizaNick(escrito, conhecidos) {
+  var t = String(escrito == null ? '' : escrito).replace(/\s+/g, ' ').trim();
+  if (conhecidos.indexOf(t) >= 0) return { nick: t, como: 'igual' };
+  var baixo = t.toLowerCase();
+  var iguais = conhecidos.filter(function (c) { return c.toLowerCase() === baixo; });
+  if (iguais.length === 1) return { nick: iguais[0], como: 'maiuscula' };
+  if (iguais.length > 1) return { nick: t, como: 'ambiguo', candidatos: iguais };
+  if (t.length < 5) return { nick: t, como: 'sem dono' };
+  var perto = conhecidos.filter(function (c) { return c.length >= 5 && umErroDeDigitacao_(c.toLowerCase(), baixo); });
+  if (perto.length === 1) return { nick: perto[0], como: 'digitacao' };
+  if (perto.length > 1) return { nick: t, como: 'ambiguo', candidatos: perto };
+  return { nick: t, como: 'sem dono' };
+}
+
+// ---------- contagem ----------
+
+function contaAprovados_(v) {
+  if (typeof v === 'number') return v;
+  return String(v == null ? '' : v).split('/').filter(function (p) { return p.trim() !== ''; }).length;
+}
+
+function tipoAula_(texto) {
+  var t = String(texto || '').replace(/[\s-]/g, '').toUpperCase();
+  if (t === 'CFSD') return 'CFSd';
+  if (t === 'CFC1') return 'CFC1';
+  if (t === 'CFC2') return 'CFC2';
+  return '';
+}
+
+function dentro_(data, inicio, fim) { return data >= inicio && data <= fim; }
+
+function ordena_(lista, chave) {
+  return lista.slice().sort(function (a, b) {
+    if (b[chave] !== a[chave]) return b[chave] - a[chave];
+    return a.nick.toLowerCase() < b.nick.toLowerCase() ? -1 : 1;
+  });
+}
+
+function licencaNaSemana_(membro, inicio, fim) {
+  var l = membro.licenca;
+  if (!l || !l.inicio) return null;
+  var ate = l.fim || '9999-12-31';
+  if (l.inicio > fim || ate < inicio) return null;
+  return { entrou: dentro_(l.inicio, inicio, fim), saiu: !!l.fim && dentro_(l.fim, inicio, fim) };
+}
+
+/**
+ * Consulta dos Instrutores.
+ * entrada: { inicio, fim, registros: [{ data, nick, aula, aprovados }], membros: [{ nick, situacao, entrada, licenca }],
+ *            bancoExtras }
+ * situacao: 'ativo' | 'entrada_recente' | 'saiu'. Quem saiu continua em membros: as aulas dele contam.
+ * licenca: { inicio, fim } (fim vazio = ainda em licença).
+ */
+function calculaIns(entrada) {
+  var membros = entrada.membros;
+  var nomes = membros.map(function (m) { return m.nick; });
+  var por = {};
+  membros.forEach(function (m) { por[m.nick] = { nick: m.nick, cfsd: 0, cfc1: 0, cfc2: 0, pontos: 0, extras: 0 }; });
+  var ajustes = [], semDono = [], ignorados = 0;
+
+  entrada.registros.forEach(function (r) {
+    if (!dentro_(r.data, entrada.inicio, entrada.fim)) { ignorados++; return; }
+    var tipo = tipoAula_(r.aula);
+    if (!tipo) { ignorados++; return; }
+    var n = contaAprovados_(r.aprovados);
+    var dono = normalizaNick(r.nick, nomes);
+    if (dono.como === 'sem dono' || dono.como === 'ambiguo') {
+      semDono.push({ escrito: String(r.nick), data: r.data, aula: tipo, unidades: n, como: dono.como, candidatos: dono.candidatos || [] });
+      return;
+    }
+    if (dono.como !== 'igual') ajustes.push({ escrito: String(r.nick), nick: dono.nick, como: dono.como, aula: tipo, unidades: n });
+    var p = por[dono.nick];
+    if (tipo === 'CFSd') p.cfsd += n; else if (tipo === 'CFC1') p.cfc1 += n; else p.cfc2 += n;
+  });
+
+  var lista = membros.map(function (m) {
+    var p = por[m.nick];
+    p.pontos = p.cfsd * PESOS_INS.CFSd + p.cfc1 * PESOS_INS.CFC1 + p.cfc2 * PESOS_INS.CFC2;
+    p.situacao = m.situacao || 'ativo';
+    p.entrada = m.entrada || '';
+    var lic = licencaNaSemana_(m, entrada.inicio, entrada.fim);
+    if (lic && p.situacao !== 'saiu') p.situacao = 'licenca';
+    p.licenca = lic;
+    return p;
+  });
+
+  // Pontos extras: negativo ativo com 3 ou mais pontos, o mais perto da meta primeiro, depois o mais antigo.
+  var banco = entrada.bancoExtras || 0;
+  lista.filter(function (p) { return p.situacao === 'ativo' && p.pontos >= 3 && p.pontos < META_PONTOS; })
+    .sort(function (a, b) { return b.pontos - a.pontos || (a.entrada < b.entrada ? -1 : a.entrada > b.entrada ? 1 : 0); })
+    .forEach(function (p, i) {
+      var dar = Math.min(MAX_EXTRA_POR_PESSOA, META_PONTOS - p.pontos, banco);
+      p.filaExtra = i + 1;
+      if (dar > 0) { p.extras = dar; banco -= dar; }
+    });
+
+  var faixas = { Destaques: [], Excelente: [], Bom: [], Positivo: [], Negativo: [], Casos: [] };
+  var motivo = { licenca: 'Licença', entrada_recente: 'Entrada Recente', saiu: 'Saída dos INS' };
+  var aprovados = lista.filter(function (p) { return p.pontos + p.extras >= META_PONTOS; });
+  ordena_(aprovados.map(function (p) { p.total = p.pontos + p.extras; return p; }), 'total').forEach(function (p, i) {
+    if (i < QTD_DESTAQUES) { faixas.Destaques.push(p); return; }
+    for (var k = 0; k < FAIXAS_INS.length; k++) if (p.total >= FAIXAS_INS[k].min) { faixas[FAIXAS_INS[k].nome].push(p); return; }
+  });
+  lista.filter(function (p) { return p.pontos + p.extras < META_PONTOS; }).forEach(function (p) {
+    p.total = p.pontos + p.extras;
+    if (p.situacao === 'ativo') faixas.Negativo.push(p);
+    else { p.motivo = motivo[p.situacao]; faixas.Casos.push(p); }
+  });
+  faixas.Negativo = ordena_(faixas.Negativo, 'total');
+  faixas.Casos = ordena_(faixas.Casos, 'total');
+
+  var totais = { cfsd: 0, cfc1: 0, cfc2: 0, cursos: 0, extras: 0 };
+  lista.forEach(function (p) { totais.cfsd += p.cfsd; totais.cfc1 += p.cfc1; totais.cfc2 += p.cfc2; totais.extras += p.extras; });
+  totais.cursos = totais.cfsd + totais.cfc1 + totais.cfc2;
+
+  var licencas = lista.filter(function (p) { return p.licenca && (p.licenca.entrou || p.licenca.saiu); })
+    .map(function (p) { return { nick: p.nick, entrou: p.licenca.entrou, saiu: p.licenca.saiu }; });
+  return {
+    tipo: 'INS', inicio: entrada.inicio, fim: entrada.fim, faixas: faixas, totais: totais,
+    ajustes: ajustes, semDono: semDono, ignorados: ignorados, mudouLicenca: licencas,
+    extrasSobrando: banco
+  };
+}
+
+/**
+ * Consulta dos Avaliadores.
+ * entrada: { inicio, fim, registros: [{ data, nick, tipo }], membros: [{ nick, situacao, licenca }] }
+ * tipo: 'CFSd' | 'CFC1' | 'CFC2' (acompanhamento, 4 pontos), 'CDI' (2), 'CFSdAplicado' (1).
+ * situacao: 'ativo' | 'promocao_recente'.
+ */
+function calculaAv(entrada) {
+  var nomes = entrada.membros.map(function (m) { return m.nick; });
+  var por = {};
+  entrada.membros.forEach(function (m) { por[m.nick] = { nick: m.nick, CFSd: 0, CFC1: 0, CFC2: 0, CDI: 0, CFSdAplicado: 0, pontos: 0 }; });
+  var ajustes = [], semDono = [], ignorados = 0;
+  entrada.registros.forEach(function (r) {
+    if (!dentro_(r.data, entrada.inicio, entrada.fim) || !PESOS_AV.hasOwnProperty(r.tipo)) { ignorados++; return; }
+    var dono = normalizaNick(r.nick, nomes);
+    if (dono.como === 'sem dono' || dono.como === 'ambiguo') {
+      semDono.push({ escrito: String(r.nick), data: r.data, aula: r.tipo, unidades: 1, como: dono.como, candidatos: dono.candidatos || [] });
+      return;
+    }
+    if (dono.como !== 'igual') ajustes.push({ escrito: String(r.nick), nick: dono.nick, como: dono.como, aula: r.tipo, unidades: 1 });
+    por[dono.nick][r.tipo] += 1;
+  });
+  var faixas = { Positivo: [], Negativo: [], Casos: [] };
+  var motivo = { licenca: 'Licença', promocao_recente: 'Promoção recente' };
+  var totais = { cfsd: 0, cfc1: 0, cfc2: 0, cdi: 0, cfsdAplicado: 0 };
+  var licencas = [];
+  entrada.membros.forEach(function (m) {
+    var p = por[m.nick];
+    p.pontos = p.CFSd * PESOS_AV.CFSd + p.CFC1 * PESOS_AV.CFC1 + p.CFC2 * PESOS_AV.CFC2 + p.CDI * PESOS_AV.CDI + p.CFSdAplicado * PESOS_AV.CFSdAplicado;
+    p.total = p.pontos;
+    totais.cfsd += p.CFSd; totais.cfc1 += p.CFC1; totais.cfc2 += p.CFC2; totais.cdi += p.CDI; totais.cfsdAplicado += p.CFSdAplicado;
+    var situacao = m.situacao || 'ativo';
+    var lic = licencaNaSemana_(m, entrada.inicio, entrada.fim);
+    if (lic) { situacao = 'licenca'; if (lic.entrou || lic.saiu) licencas.push({ nick: m.nick, entrou: lic.entrou, saiu: lic.saiu }); }
+    if (p.pontos >= META_PONTOS) faixas.Positivo.push(p);
+    else if (situacao === 'ativo') faixas.Negativo.push(p);
+    else { p.motivo = motivo[situacao]; faixas.Casos.push(p); }
+  });
+  faixas.Positivo = ordena_(faixas.Positivo, 'total');
+  faixas.Negativo = ordena_(faixas.Negativo, 'total');
+  faixas.Casos = ordena_(faixas.Casos, 'total');
+  return { tipo: 'AV', inicio: entrada.inicio, fim: entrada.fim, faixas: faixas, totais: totais, ajustes: ajustes, semDono: semDono, ignorados: ignorados, mudouLicenca: licencas };
+}
+
+// ---------- listagem dos INS: saída e data da licença (spec consulta, tarefa 6) ----------
+// Fonte do formato: listagem da h458 (nó /listagem/atual/data), analises/2026-11-26-ins-listagem-h458-engenharia-inversa.md
+// do rcc-brain. Só nick e data entram aqui: WhatsApp e o resto da listagem não passam desta função (Regras de Sigilo).
+
+var MESES_PT_ = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+
+/** Primeira data do texto, em AAAA-MM-DD, ou '' se não achar uma data de verdade. Lê "05 JAN 2025", "10 OUT. 2026", "02/12/2026" e "2026-12-02". */
+function dataPt_(texto) {
+  var t = String(texto == null ? '' : texto).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  var d, m, a, achou = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (achou) { a = +achou[1]; m = +achou[2]; d = +achou[3]; }
+  else if ((achou = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/))) { d = +achou[1]; m = +achou[2]; a = +achou[3]; }
+  else if ((achou = t.match(/(\d{1,2})\s*(?:de\s+)?([a-z]{3})[a-z]*\.?\s*(?:de\s+)?(\d{4})/)) && MESES_PT_[achou[2]]) { d = +achou[1]; m = MESES_PT_[achou[2]]; a = +achou[3]; }
+  else return '';
+  var conf = new Date(Date.UTC(a, m - 1, d));
+  if (conf.getUTCFullYear() !== a || conf.getUTCMonth() !== m - 1 || conf.getUTCDate() !== d) return '';
+  return conf.toISOString().substring(0, 10);
+}
+
+function listaDoGrupo_(v) { return Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v).map(function (k) { return v[k]; }) : []; }
+function chaveDoNick_(n) { return String(n == null ? '' : n).replace(/\(\s*reserva\s*\)/i, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+/**
+ * Cruza os membros da cópia da semana com a listagem dos INS de hoje.
+ *  - Quem não está em nenhum grupo da listagem saiu dos INS (as aulas dele continuam contando).
+ *  - A licença ganha o início e o retorno da listagem (licenseSpoiler). Licença sem data legível fica como estava
+ *    (o [L] da cópia, a semana inteira) e vem em `licencaSemData` para o ministro conferir.
+ * Listagem que não abriu ou veio sem Instrutores não muda ninguém: `lida` é false.
+ * Devolve { membros, lida, saidas: [nick], licencaSemData: [nick] }; não altera a lista recebida.
+ */
+function aplicaListagem(membros, listagem) {
+  var copia = JSON.parse(JSON.stringify(membros || []));
+  var instrutores = listaDoGrupo_(listagem && listagem.instrutores).filter(function (m) { return m && !m.vacant && m.name; });
+  if (!instrutores.length) return { membros: copia, lida: false, saidas: [], licencaSemData: [] };
+  var presentes = {}, licencas = {};
+  ['lider', 'viceLideres', 'ministros', 'estagiarios', 'capacitadores', 'avaliadores', 'instrutores'].forEach(function (g) {
+    listaDoGrupo_(listagem[g]).forEach(function (m) { if (m && !m.vacant && m.name) presentes[chaveDoNick_(m.name)] = true; });
+  });
+  var spoiler = (listagem && listagem.licenseSpoiler) || {};
+  Object.keys(spoiler).forEach(function (cargo) {
+    listaDoGrupo_(spoiler[cargo]).forEach(function (l) {
+      var ini = dataPt_(l && l.startDate);
+      if (l && l.name && ini) licencas[chaveDoNick_(l.name)] = { inicio: ini, fim: dataPt_(l.returnDate) };
+    });
+  });
+  var saidas = [], semData = [];
+  copia.forEach(function (m) {
+    var k = chaveDoNick_(m.nick);
+    if (m.situacao !== 'saiu' && !presentes[k]) { m.situacao = 'saiu'; saidas.push(m.nick); }
+    if (licencas[k]) m.licenca = licencas[k];
+    else if (m.licenca && m.situacao !== 'saiu') semData.push(m.nick);
+  });
+  return { membros: copia, lida: true, saidas: saidas, licencaSemData: semData };
+}
+
+// ---------- BBCode ----------
+
+function dataBr_(iso) { return iso.substring(8, 10) + '/' + iso.substring(5, 7) + '/' + iso.substring(0, 4); }
+
+function linhaCaso_(p, av) {
+  var detalhe = av
+    ? p.motivo
+    : p.motivo + ': ' + p.cfsd + ' CFSd | ' + p.cfc1 + ' CFC1 | ' + p.cfc2 + ' CFC2';
+  return p.nick + ' - [b]' + p.total + ' pontos[/b] (' + detalhe + ')';
+}
+
+function tabela_(titulo, lista, colunas) {
+  if (!lista.length) return '';
+  var linhas = ['[b]' + titulo + '[/b]', '[table]', '[tr][td][b]Nick[/b][/td]' + colunas.map(function (c) { return '[td][b]' + c.rotulo + '[/b][/td]'; }).join('') + '[/tr]'];
+  lista.forEach(function (p) {
+    linhas.push('[tr][td]' + p.nick + '[/td]' + colunas.map(function (c) { return '[td]' + c.valor(p) + '[/td]'; }).join('') + '[/tr]');
+  });
+  linhas.push('[/table]');
+  return linhas.join('\n') + '\n';
+}
+
+function montaBbcode(res) {
+  var av = res.tipo === 'AV';
+  var titulo = av ? 'Consulta de Eficiência: Avaliadores' : 'Consulta de Eficiência: Instrutores';
+  var colunas = av
+    ? [{ rotulo: 'Pontos', valor: function (p) { return String(p.total); } }]
+    : [{ rotulo: 'Pontos', valor: function (p) { return p.extras ? p.total + ' (' + p.extras + ' extras)' : String(p.total); } },
+       { rotulo: 'CFSd', valor: function (p) { return String(p.cfsd); } },
+       { rotulo: 'CFC1', valor: function (p) { return String(p.cfc1); } },
+       { rotulo: 'CFC2', valor: function (p) { return String(p.cfc2); } }];
+  var t = [];
+  t.push('[center][b][size=18]' + titulo + '[/size][/b]');
+  t.push('[size=12]Semana de ' + dataBr_(res.inicio) + ' a ' + dataBr_(res.fim) + '[/size][/center]\n');
+  var f = res.faixas;
+  if (!av) t.push(tabela_('Destaques', f.Destaques, colunas));
+  (av ? ['Positivo'] : ['Excelente', 'Bom', 'Positivo']).forEach(function (n) { t.push(tabela_(n, f[n], colunas)); });
+  t.push(tabela_('Negativo', f.Negativo, colunas));
+  if (f.Casos.length) t.push('[b]Casos especiais[/b]\n' + f.Casos.map(function (p) { return linhaCaso_(p, av); }).join('\n') + '\n');
+  var x = res.totais;
+  t.push('[b]Totais[/b]\n' + (av
+    ? 'CFSd: ' + x.cfsd + ' | CFC1: ' + x.cfc1 + ' | CFC2: ' + x.cfc2 + ' | CDI: ' + x.cdi + ' | CFSd aplicado: ' + x.cfsdAplicado
+    : 'CFSd: ' + x.cfsd + ' | CFC1: ' + x.cfc1 + ' | CFC2: ' + x.cfc2 + ' | Cursos: ' + x.cursos + ' | Pontos extras: ' + x.extras));
+  var legenda = av
+    ? 'Acompanhamento de CFSd, CFC1 ou CFC2 vale 4 pontos. CDI vale 2. CFSd aplicado vale 1. Positivo a partir de ' + META_PONTOS + '.'
+    : 'CFSd vale 3 pontos, CFC1 vale 2, CFC2 vale 2. Os 3 maiores são Destaques. Excelente: 16 ou mais. Bom: 11 a 15. Positivo: ' + META_PONTOS + ' a 10. Negativo: menos de ' + META_PONTOS + '.';
+  t.push('\n[spoiler="Legenda"]' + legenda + '[/spoiler]');
+  return t.filter(function (s) { return s !== ''; }).join('\n');
+}
+
+/**
+ * Confere o aninhamento das tags com uma pilha. Devolve { ok, erros }.
+ * Também acusa tag que o servidor do fórum deixa crua, cor fora de #hex6 e atributo de [table] sem aspas.
+ */
+function confereBbcode(texto) {
+  var erros = [], pilha = [], re = /\[(\/?)([a-zA-Z0-9]+)((?:[= (][^\]]*)?)\]/g, m;
+  while ((m = re.exec(texto)) !== null) {
+    var fecha = m[1] === '/', nome = m[2].toLowerCase(), resto = m[3] || '';
+    if (TAGS_CRUAS.indexOf(nome) >= 0) { erros.push('tag que o fórum deixa crua: [' + m[1] + nome + ']'); continue; }
+    if (TAGS_ABERTAS.indexOf(nome) < 0) continue;
+    if (!fecha && resto.charAt(0) === '(' && nome !== 'img') erros.push('só [img] aceita medida entre parênteses: [' + nome + resto + ']');
+    if (fecha) {
+      var topo = pilha.pop();
+      if (topo !== nome) { erros.push('fechou [/' + nome + '] mas o aberto era ' + (topo ? '[' + topo + ']' : 'nenhum')); if (topo && pilha.indexOf(nome) < 0) pilha.push(topo); }
+    } else {
+      pilha.push(nome);
+      if (nome === 'color' && !/^=#[0-9a-fA-F]{6}$/.test(resto)) erros.push('[color] precisa de # e 6 dígitos: [color' + resto + ']');
+      if (nome === 'table' && /[= ][a-z]+=[^"\s\]]/.test(resto)) erros.push('atributo de [table] sem aspas: [table' + resto + ']');
+      if (nome === 'b' && resto) erros.push('[b] não aceita atributo: [b' + resto + ']');
+    }
+  }
+  pilha.forEach(function (n) { erros.push('[' + n + '] ficou sem fechar'); });
+  return { ok: erros.length === 0, erros: erros };
+}
+
+/** Resultado completo da semana: contas, texto do post e conferência do aninhamento. */
+function consultaCompleta(res) {
+  var bbcode = montaBbcode(res);
+  return { resultado: res, bbcode: bbcode, aninhamento: confereBbcode(bbcode) };
+}
+
+// ---------- decisões do ministro, conferência e explicações (ferramentas da Central) ----------
+// A Central embute este mesmo arquivo na página: a conta existe só aqui, o navegador só a chama.
+
+var FAIXAS_DA_TELA = { INS: ['Destaques', 'Excelente', 'Bom', 'Positivo', 'Negativo', 'Casos'], AV: ['Positivo', 'Negativo', 'Casos'] };
+
+function textoLimpo_(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+
+function todasAsPessoas_(res) {
+  var lista = [];
+  FAIXAS_DA_TELA[res.tipo].forEach(function (k) { lista = lista.concat(res.faixas[k]); });
+  return lista;
+}
+
+/** Registro lido pela conta: { aula, unidades, dono } ou null se cai fora da semana ou não é aula contada. */
+function classificaRegistro_(tipo, entrada, r, nomes) {
+  var aula = tipo === 'AV' ? (PESOS_AV.hasOwnProperty(r.tipo) ? r.tipo : '') : tipoAula_(r.aula);
+  if (!aula || !dentro_(r.data, entrada.inicio, entrada.fim)) return null;
+  return { aula: aula, unidades: tipo === 'AV' ? 1 : contaAprovados_(r.aprovados), dono: normalizaNick(r.nick, nomes) };
+}
+
+function nomesDosMembros_(entrada) { return entrada.membros.map(function (m) { return m.nick; }); }
+
+/** Casos que o ministro confere, um por nick escrito: nick corrigido ('ajuste') e registro sem dono ('semdono'). */
+function casosDosRegistros_(tipo, entrada) {
+  var nomes = nomesDosMembros_(entrada), grupos = {}, ordem = [];
+  entrada.registros.forEach(function (r) {
+    var c = classificaRegistro_(tipo, entrada, r, nomes);
+    if (!c || c.dono.como === 'igual') return;
+    var semDono = c.dono.como === 'sem dono' || c.dono.como === 'ambiguo';
+    var escrito = textoLimpo_(r.nick), chave = (semDono ? 'semdono:' : 'ajuste:') + escrito;
+    if (!grupos.hasOwnProperty(chave)) {
+      grupos[chave] = { chave: chave, tipo: semDono ? 'semdono' : 'ajuste', escrito: escrito, nick: semDono ? '' : c.dono.nick,
+        como: c.dono.como, candidatos: c.dono.candidatos || [], unidades: 0, aulas: {}, datas: [] };
+      ordem.push(chave);
+    }
+    var g = grupos[chave];
+    g.unidades += c.unidades;
+    g.aulas[c.aula] = (g.aulas[c.aula] || 0) + c.unidades;
+    if (g.datas.indexOf(r.data) < 0) g.datas.push(r.data);
+  });
+  return ordem.map(function (k) { return grupos[k]; });
+}
+
+function decisaoValida_(itens, chave, nomes) {
+  if (!itens || !itens.hasOwnProperty(chave) || !itens[chave] || typeof itens[chave].acao !== 'string') return null;
+  var d = itens[chave];
+  if (d.acao === 'dono') return nomes.indexOf(d.nick) >= 0 ? { acao: 'dono', nick: d.nick } : null;
+  if (['dele', 'nao', 'fora', 'visto'].indexOf(d.acao) < 0) return null;
+  return { acao: d.acao };
+}
+
+/**
+ * Consulta com as decisões do ministro aplicadas. tipo: 'INS' ou 'AV' (aceita minúscula).
+ * decisoes: { itens: { chave: { acao: 'dele' | 'nao' | 'fora' | 'dono' (com nick) | 'visto' } }, banco: número opcional }.
+ * Sem decisão, o caso aparece como pendente e a conta usa a sugestão da Central (nick corrigido conta, sem dono fica fora).
+ * Devolve { resultado, bbcode, aninhamento, itens, pendentes, conferencia, bloqueios, podePostar, entrada }.
+ */
+function consultaComDecisoes(tipo, entrada, decisoes) {
+  tipo = String(tipo).toUpperCase() === 'AV' ? 'AV' : 'INS';
+  var itensDec = (decisoes && decisoes.itens) || {}, nomes = nomesDosMembros_(entrada);
+  var casos = casosDosRegistros_(tipo, entrada), registros = [];
+  entrada.registros.forEach(function (r) {
+    var c = classificaRegistro_(tipo, entrada, r, nomes);
+    if (!c || c.dono.como === 'igual') { registros.push(r); return; }
+    var semDono = c.dono.como === 'sem dono' || c.dono.como === 'ambiguo';
+    var d = decisaoValida_(itensDec, (semDono ? 'semdono:' : 'ajuste:') + textoLimpo_(r.nick), nomes);
+    if (d && (d.acao === 'nao' || d.acao === 'fora')) return;
+    if (d && d.acao === 'dono') { var copia = JSON.parse(JSON.stringify(r)); copia.nick = d.nick; registros.push(copia); return; }
+    registros.push(r);
+  });
+  var efetiva = { inicio: entrada.inicio, fim: entrada.fim, registros: registros, membros: entrada.membros, bancoExtras: entrada.bancoExtras || 0 };
+  if (tipo === 'INS' && decisoes && typeof decisoes.banco === 'number' && decisoes.banco >= 0) efetiva.bancoExtras = Math.floor(decisoes.banco);
+  var res = tipo === 'AV' ? calculaAv(efetiva) : calculaIns(efetiva);
+  var completa = consultaCompleta(res);
+
+  var itens = casos.slice().sort(function (a, b) { return (a.tipo === 'semdono' ? 0 : 1) - (b.tipo === 'semdono' ? 0 : 1); });
+  res.mudouLicenca.forEach(function (l) { itens.push({ chave: 'licenca:' + l.nick, tipo: 'licenca', nick: l.nick, entrou: l.entrou, saiu: l.saiu }); });
+  if (tipo === 'INS') {
+    res.faixas.Casos.filter(function (p) { return p.situacao === 'saiu' && p.cfsd + p.cfc1 + p.cfc2 > 0; }).forEach(function (p) {
+      itens.push({ chave: 'saida:' + p.nick, tipo: 'saida', nick: p.nick, total: p.total, cfsd: p.cfsd, cfc1: p.cfc1, cfc2: p.cfc2 });
+    });
+  }
+  itens.forEach(function (i) { i.decisao = decisaoValida_(itensDec, i.chave, nomes); });
+  var pendentes = itens.filter(function (i) { return !i.decisao; }).length;
+  var conferencia = confereContas(tipo, efetiva, res);
+  var bloqueios = [];
+  if (pendentes) bloqueios.push('Falta decidir ' + pendentes + (pendentes === 1 ? ' caso.' : ' casos.'));
+  if (!conferencia.ok) bloqueios.push('As contas não batem. Não poste antes de achar a diferença.');
+  if (!completa.aninhamento.ok) bloqueios.push('O texto tem tag com problema.');
+  return { tipo: tipo, entrada: efetiva, resultado: res, bbcode: completa.bbcode, aninhamento: completa.aninhamento, itens: itens,
+    pendentes: pendentes, conferencia: conferencia, bloqueios: bloqueios, podePostar: bloqueios.length === 0 };
+}
+
+/**
+ * Confere o total de duas formas: somando as pessoas e somando os registros. Mais três checagens de bom senso.
+ * Devolve { ok, contas: [{ rotulo, a, b, ok }] }; a e b são as duas contas de cada linha.
+ */
+function confereContas(tipo, entrada, res) {
+  var nomes = nomesDosMembros_(entrada), pessoas = todasAsPessoas_(res), peso = tipo === 'AV' ? PESOS_AV : PESOS_INS;
+  var pontosReg = 0, acoesReg = 0, contados = 0;
+  entrada.registros.forEach(function (r) {
+    var c = classificaRegistro_(tipo, entrada, r, nomes);
+    if (!c || c.dono.como === 'sem dono' || c.dono.como === 'ambiguo') return;
+    contados++;
+    pontosReg += peso[c.aula] * c.unidades;
+    acoesReg += c.unidades;
+  });
+  var pontosPessoas = 0;
+  pessoas.forEach(function (p) { pontosPessoas += p.pontos; });
+  var t = res.totais, acoesTotais = tipo === 'AV' ? t.cfsd + t.cfc1 + t.cfc2 + t.cdi + t.cfsdAplicado : t.cursos;
+  var contas = [
+    { rotulo: 'Pontos: soma das pessoas e soma dos registros', a: pontosPessoas, b: pontosReg },
+    { rotulo: tipo === 'AV' ? 'Ações: totais e registros' : 'Cursos: totais e registros', a: acoesTotais, b: acoesReg },
+    { rotulo: 'Registros: lidos e com destino (contados, sem dono ou fora da semana)', a: entrada.registros.length, b: contados + res.semDono.length + res.ignorados },
+    { rotulo: 'Pessoas: nas faixas e na lista de membros', a: pessoas.length, b: entrada.membros.length }
+  ];
+  if (tipo === 'INS') contas.push({ rotulo: 'Extras: distribuídos mais o que sobrou e o banco', a: t.extras + res.extrasSobrando, b: entrada.bancoExtras || 0 });
+  contas.forEach(function (c) { c.ok = c.a === c.b; });
+  return { ok: contas.every(function (c) { return c.ok; }), contas: contas };
+}
+
+/**
+ * Pontos extras explicados: quem recebeu e por quê, quem não recebeu e por quê. res vem do calculaIns.
+ * Ordem da fila: mais perto da meta, depois mais tempo na companhia (a conta está em calculaIns; aqui só se conta o resultado).
+ */
+function explicaExtras(res, banco) {
+  var todas = todasAsPessoas_(res), receberam = [], naoReceberam = [];
+  todas.forEach(function (p) {
+    if (p.extras > 0) {
+      var cabia = Math.min(MAX_EXTRA_POR_PESSOA, META_PONTOS - p.pontos);
+      receberam.push({ nick: p.nick, pontos: p.pontos, extras: p.extras, total: p.total, fila: p.filaExtra, entrada: p.entrada,
+        motivo: p.filaExtra + 'º da fila: tinha ' + p.pontos + ' de ' + META_PONTOS + ' pontos' + (p.entrada ? ', na companhia desde ' + dataBr_(p.entrada) : ''),
+        parcial: p.extras < cabia ? 'Recebeu só ' + p.extras + ' de ' + cabia + ': o banco acabou.' : '' });
+      return;
+    }
+    if (p.pontos >= META_PONTOS) return;
+    var motivo;
+    if (p.situacao === 'saiu') motivo = 'Saiu dos INS: quem saiu não recebe.';
+    else if (p.situacao === 'licenca') motivo = 'Em licença.';
+    else if (p.situacao === 'entrada_recente') motivo = 'Entrada recente.';
+    else if (p.pontos < 3) motivo = 'Tem ' + p.pontos + ' ponto' + (p.pontos === 1 ? '' : 's') + ': precisa de 3 ou mais.';
+    else motivo = 'O banco acabou antes (era o ' + p.filaExtra + 'º da fila).';
+    naoReceberam.push({ nick: p.nick, pontos: p.pontos, fila: p.filaExtra || 0, motivo: motivo, acabouBanco: p.situacao === 'ativo' && p.pontos >= 3 });
+  });
+  receberam.sort(function (a, b) { return a.fila - b.fila; });
+  naoReceberam.sort(function (a, b) { return (b.acabouBanco ? 1 : 0) - (a.acabouBanco ? 1 : 0) || b.pontos - a.pontos || (a.nick.toLowerCase() < b.nick.toLowerCase() ? -1 : 1); });
+  var dado = 0;
+  receberam.forEach(function (r) { dado += r.extras; });
+  return { banco: banco || 0, distribuidos: dado, sobrou: res.extrasSobrando, receberam: receberam, naoReceberam: naoReceberam };
+}
+
+// ---------- banco de pontos extras (spec consulta, tarefa 7) ----------
+// Regra do manual de funções da Contabilidade (t36794, relido em 07/12/2026): Avaliador+ ganha 1 ponto por CFSd aplicado e os
+// outros 2 vão para o banco; Avaliador só gera com 2 acompanhamentos; o CFSd de Capacitador só é distribuído no fechamento da quinzena.
+
+var PONTOS_NO_BANCO_POR_CFSD = 2;
+var ACOMPANHAMENTOS_DO_AVALIADOR = 2;
+
+/**
+ * Banco da semana a partir da consulta dos Avaliadores (resAv, de calculaAv).
+ * papeis: { nickEmMinuscula: 'avaliador' | 'superior' | 'capacitador' }; 'superior' é quem está acima de Avaliador na listagem
+ * (Estagiário, Ministro, Vice-Líder, Líder). Quem não está no mapa não conta e a linha diz por quê.
+ * Devolve { banco, linhas: [{ nick, papel, aplicados, acompanhamentos, gera, banco, motivo }] }, uma linha por quem aplicou CFSd.
+ */
+function bancoDosAvaliadores(resAv, papeis) {
+  var linhas = [], banco = 0;
+  todasAsPessoas_(resAv).forEach(function (p) {
+    if (!p.CFSdAplicado) return;
+    var papel = (papeis || {})[String(p.nick).toLowerCase()] || '', acomp = p.CFSd + p.CFC1 + p.CFC2;
+    var gera = false, motivo;
+    if (papel === 'superior') { gera = true; motivo = 'Acima de Avaliador: todo CFSd aplicado gera banco.'; }
+    else if (papel === 'avaliador') {
+      gera = acomp >= ACOMPANHAMENTOS_DO_AVALIADOR;
+      motivo = gera ? 'Avaliador com ' + acomp + ' acompanhamentos.' : 'Avaliador só gera banco com ' + ACOMPANHAMENTOS_DO_AVALIADOR + ' acompanhamentos (tem ' + acomp + ').';
+    } else if (papel === 'capacitador') motivo = 'CFSd de Capacitador só é distribuído no fechamento da quinzena.';
+    else motivo = 'Não achei na listagem como Avaliador ou acima: não conta.';
+    var b = gera ? p.CFSdAplicado * PONTOS_NO_BANCO_POR_CFSD : 0;
+    banco += b;
+    linhas.push({ nick: p.nick, papel: papel, aplicados: p.CFSdAplicado, acompanhamentos: acomp, gera: gera, banco: b, motivo: motivo });
+  });
+  return { banco: banco, linhas: linhas };
+}
+
+/** Os dois nomes do formulário do DC. A conta é a mesma dos Destaques da consulta.
+ * Empate no corte (mais gente com os pontos do 2º do que vagas) vira caso: a Central não escolhe;
+ * `escolha` (lista de nicks do grupo empatado, do tamanho das vagas) é a decisão do ministro. */
+function destaquesParaDC(res, escolha) {
+  var d = res.faixas.Destaques || [];
+  var corte = d.length > 1 ? d[1].total : null;
+  var acima = d.filter(function (p) { return corte !== null && p.total > corte; });
+  var grupo = d.filter(function (p) { return p.total === corte; }).map(function (p) { return p.nick; });
+  var vagas = 2 - acima.length;
+  var empate = corte !== null && grupo.length > vagas;
+  var valida = empate && escolha && escolha.length === vagas && escolha.every(function (n) { return grupo.indexOf(n) >= 0; });
+  var nicks = acima.map(function (p) { return p.nick; }).concat(empate ? (valida ? escolha.slice() : []) : (d.length > 1 ? grupo.slice(0, vagas) : d.map(function (p) { return p.nick; })));
+  return {
+    inicio: res.inicio, fim: res.fim, nicks: nicks,
+    totais: d.slice(0, 3).map(function (p) { return p.total; }),
+    empate: empate ? { grupo: grupo, vagas: vagas, pontos: corte, decidido: !!valida } : null,
+    empateNoTopo: d.length > 1 && d[0].total === d[1].total && !empate
+  };
+}
+
+/** True se algum dia do mês em `dias` cai entre inicio e fim (AAAA-MM-DD), por exemplo [1, 16] para os Capacitadores. */
+function semanaTemDia(inicio, fim, dias) {
+  var d = new Date(inicio + 'T12:00:00Z'), f = new Date(fim + 'T12:00:00Z');
+  while (d <= f) {
+    if (dias.indexOf(d.getUTCDate()) >= 0) return true;
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return false;
+}
+
+// ---------- exportação em CSV (spec ministerios, tarefa 8) ----------
+// Decisão 8 de 13/12/2026 (DECISIONS.md): a lista da semana de cada ministério em CSV, pronta para colar no formulário ou no
+// Cofre, sem o mapa do mês. Só junta o que as telas já mostram; nada é gravado e nada sai do navegador.
+
+/** Uma célula de CSV. Texto que a planilha leria como fórmula (começa com = + - @ ou tab) ganha um apóstrofo; número não. */
+function celulaCsv_(v) {
+  if (typeof v === 'number') return String(v);
+  var t = String(v == null ? '' : v).replace(/[\r\n]+/g, ' ');
+  if (/^[=+\-@\t]/.test(t)) t = "'" + t;
+  return /[",;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+
+/**
+ * CSV da semana do ministério: { arquivo, csv, linhas } ou null se o ministério não tem lista da semana.
+ * Contabilidade: as duas consultas por faixa. RH: o Ranking (nick e categoria). Finanças: nick e medalhas da semana.
+ * resIns e resAv vêm de calculaIns e calculaAv (ou do `resultado` de consultaComDecisoes).
+ */
+function csvDaSemana(ministerioId, resIns, resAv) {
+  var base = resIns || resAv, cab, linhas = [];
+  if (!base) return null;
+  if (ministerioId === 'contabilidade') {
+    cab = ['Lista', 'Faixa', 'Nick', 'Pontos', 'Extras', 'CFSd', 'CFC1', 'CFC2', 'CDI', 'CFSd aplicado', 'Motivo'];
+    var nome = { Destaques: 'Destaques', Excelente: 'Excelente', Bom: 'Bom', Positivo: 'Positivo', Negativo: 'Negativo', Casos: 'Casos especiais' };
+    if (resIns) FAIXAS_DA_TELA.INS.forEach(function (f) {
+      (resIns.faixas[f] || []).forEach(function (p) { linhas.push(['Instrutores', nome[f], p.nick, p.total, p.extras || 0, p.cfsd, p.cfc1, p.cfc2, '', '', p.motivo || '']); });
+    });
+    if (resAv) FAIXAS_DA_TELA.AV.forEach(function (f) {
+      (resAv.faixas[f] || []).forEach(function (p) { linhas.push(['Avaliadores', nome[f], p.nick, p.total, '', p.CFSd, p.CFC1, p.CFC2, p.CDI, p.CFSdAplicado, p.motivo || '']); });
+    });
+  } else if (ministerioId === 'rh') {
+    cab = ['Nick', 'Categoria', 'Modalidade'];
+    rankingDaSemana(resIns, resAv).forEach(function (l) { linhas.push([l.nick, l.categoria, l.modalidade]); });
+  } else if (ministerioId === 'financas') {
+    cab = ['Nick', 'Cargo', 'Faixa', 'Pontos', 'Medalhas'];
+    medalhasDaSemana(resIns, resAv).forEach(function (m) { linhas.push([m.nick, m.cargo, m.faixa, m.total, m.medalhas]); });
+  } else return null;
+  var texto = [cab].concat(linhas).map(function (l) { return l.map(celulaCsv_).join(','); }).join('\r\n') + '\r\n';
+  return { arquivo: ['central', ministerioId, base.inicio, 'a', base.fim].join('_') + '.csv', csv: texto, linhas: linhas.length };
+}
+
+// ---------- Finanças e RH: o que sai da mesma consulta (spec funcoes-dos-ministerios) ----------
+// Regras dos manuais t38429 (Finanças) e t36792 (RH) e das legendas dos posts t37489 e t37491, conferidas em 07/12/2026.
+
+var MEDALHAS_INS = { Excelente: 15, Bom: 10, Positivo: 5, Negativo: -10 };
+var MEDALHAS_AV = { Positivo: 15, Negativo: -15 };
+var MEDALHAS_LIDERANCA = 65;
+var DIAS_REINCIDENCIA = 28; /* "últimos 30 dias": as quatro semanas antes da conferida */
+
+/* Faixa pela pontuação, para os Destaques (que recebem pela pontuação, como os outros). */
+function faixaPelaPontuacao_(total) {
+  for (var k = 0; k < FAIXAS_INS.length; k++) if (total >= FAIXAS_INS[k].min) return FAIXAS_INS[k].nome;
+  return 'Negativo';
+}
+
+/**
+ * Medalhas efetivas da semana para o Cofre: [{ nick, cargo, faixa, medalhas }]. Casos especiais não recebem nada.
+ * resIns e resAv vêm de calculaIns e calculaAv (ou do `resultado` de consultaComDecisoes).
+ */
+function medalhasDaSemana(resIns, resAv) {
+  var lista = [];
+  if (resIns) ['Destaques', 'Excelente', 'Bom', 'Positivo', 'Negativo'].forEach(function (f) {
+    (resIns.faixas[f] || []).forEach(function (p) {
+      var faixa = f === 'Destaques' ? faixaPelaPontuacao_(p.total) : f;
+      lista.push({ nick: p.nick, cargo: 'Instrutor', faixa: f === 'Destaques' ? 'Destaque' : f, total: p.total, medalhas: MEDALHAS_INS[faixa] });
+    });
+  });
+  if (resAv) ['Positivo', 'Negativo'].forEach(function (f) {
+    (resAv.faixas[f] || []).forEach(function (p) { lista.push({ nick: p.nick, cargo: 'Avaliador', faixa: f, total: p.total, medalhas: MEDALHAS_AV[f] }); });
+  });
+  return lista;
+}
+
+/**
+ * Pontos do Ranking dos Instrutores (RH): uma linha por nick e categoria do formulário, na ordem em que se envia.
+ * Instrutor destaque: os Destaques da consulta. Avaliador destaque: o positivo de maior pontuação (empatados, todos).
+ */
+function rankingDaSemana(resIns, resAv) {
+  var linhas = [];
+  function poe(nick, categoria, negativa) { linhas.push({ nick: nick, categoria: categoria, modalidade: negativa ? 'Pontuações negativas' : 'Pontuações por mérito' }); }
+  if (resIns) {
+    ['Destaques', 'Excelente', 'Bom', 'Positivo'].forEach(function (f) { (resIns.faixas[f] || []).forEach(function (p) { poe(p.nick, 'Meta de Instrutor'); }); });
+    (resIns.faixas.Destaques || []).forEach(function (p) { poe(p.nick, 'Instrutor destaque'); });
+    (resIns.faixas.Negativo || []).forEach(function (p) { poe(p.nick, 'Meta negativa de Instrutor', true); });
+  }
+  if (resAv) {
+    var pos = resAv.faixas.Positivo || [], topo = pos.length ? Math.max.apply(null, pos.map(function (p) { return p.total; })) : null;
+    pos.forEach(function (p) { poe(p.nick, 'Meta de Avaliador'); });
+    pos.filter(function (p) { return p.total === topo; }).forEach(function (p) { poe(p.nick, 'Avaliador destaque'); });
+    (resAv.faixas.Negativo || []).forEach(function (p) { poe(p.nick, 'Meta negativa de Avaliador', true); });
+  }
+  return linhas;
+}
+
+/** Liderança: 65 medalhas por mês; com licença, regra de 3 pelos dias ativos. O manual não diz o arredondamento. */
+function medalhasLideranca(diasLicenca, diasDoMes) {
+  var mes = Math.max(1, Math.floor(Number(diasDoMes) || 30)), lic = Math.min(mes, Math.max(0, Math.floor(Number(diasLicenca) || 0)));
+  var ativos = mes - lic, exato = MEDALHAS_LIDERANCA * ativos / mes;
+  return { ativos: ativos, diasDoMes: mes, exato: Math.round(exato * 100) / 100, medalhas: Math.round(exato) };
+}
+
+/** Medalhas efetivas do Ministério na semana (Regimento, cap. IV, art. 3º, IV e V: +15; art. 2º, §2º: o descumprimento
+    vale o mesmo valor, negativo). `naoCumpriram`: nicks que o ministro marcou. Devolve [{ nick, cargo, medalhas }]. */
+function medalhasMinisterio(equipe, naoCumpriram) {
+  var fora = {};
+  (naoCumpriram || []).forEach(function (n) { fora[String(n).trim().toLowerCase()] = true; });
+  return (equipe || []).map(function (p) {
+    return { nick: p.nick, cargo: p.cargo, medalhas: fora[String(p.nick).trim().toLowerCase()] ? -15 : 15 };
+  });
+}
+
+var MESES_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** "29 novembro 2026", "23 Jun 2024" ou "29/11/2026" para AAAA-MM-DD; '' se não entender. */
+function dataDoPost_(texto) {
+  var t = String(texto || ''), m = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  m = t.match(/(\d{1,2})\s+(?:de\s+)?([A-Za-zçÇ]{3,})\.?\s+(?:de\s+)?(\d{4})/);
+  if (!m) return '';
+  var mes = MESES_PT.indexOf(m[2].substring(0, 3).toLowerCase());
+  return mes < 0 ? '' : m[3] + '-' + ('0' + (mes + 1)).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+}
+
+/**
+ * Lê o texto de um post de desempenho (t37489 ou t37491) e devolve { inicio, negativos: [nicks] }, ou null se não
+ * for um post de desempenho. Os negativos são as linhas "• nick - N pontos" entre "NEGATIVOS" e os casos especiais.
+ */
+function negativosDoPost(texto) {
+  var t = String(texto || ''), p = t.search(/per[ií]odo de/i);
+  if (p < 0) return null;
+  var inicio = dataDoPost_(t.substring(p, p + 60));
+  if (!inicio) return null;
+  var a = t.search(/NEGATIVOS/);
+  if (a < 0) return { inicio: inicio, negativos: [] };
+  var resto = t.substring(a + 9), fim = resto.search(/CASOS ESPECIAIS|Total de|Legenda/);
+  var trecho = fim < 0 ? resto : resto.substring(0, fim), nicks = [], re = /•\s*(.+?)\s+-\s+\d+\s+pontos?/g, m;
+  while ((m = re.exec(trecho))) nicks.push(textoLimpo_(m[1]));
+  return { inicio: inicio, negativos: nicks };
+}
+
+/** Vários posts (o texto de uma página do tópico) para [{ inicio, negativos }], um por semana, sem repetir. */
+function postsDeDesempenho(texto) {
+  var vistos = {}, lista = [];
+  String(texto || '').split(/DESEMPENHO SEMANAL/i).forEach(function (pedaco) {
+    var r = negativosDoPost(pedaco);
+    if (r && !vistos[r.inicio]) { vistos[r.inicio] = true; lista.push(r); }
+  });
+  return lista;
+}
+
+var ACAO_NEGATIVO = {
+  primeira: 'MP de meta negativa e advertência interna por Abandono de Dever/Negligência',
+  Instrutor: 'Expulsão por Inadimplência: Requerimentos, Registro de Saídas e Expulsões e 100 medalhas efetivas negativas',
+  Avaliador: 'Rebaixamento por Abandono de Dever/Negligência'
+};
+
+/**
+ * Fiscalização dos negativos (RH): os negativos da semana conferida e, para cada um, as semanas das quatro anteriores
+ * em que também ficou negativo, lidas nos posts. postsIns e postsAv: [{ inicio, negativos }] (postsDeDesempenho).
+ * Devolve { pessoas: [{ nick, cargo, total, antes: [inicios], reincidente, acao }], semanas, faltam: { INS, AV } }:
+ * `faltam` são as semanas anteriores que não apareceram nos posts lidos (aí a reincidência pode estar escondida).
+ */
+function fiscalizacaoNegativos(resIns, resAv, postsIns, postsAv) {
+  var base = (resIns || resAv).inicio, semanas = [];
+  for (var i = 1; i * 7 <= DIAS_REINCIDENCIA; i++) {
+    var d = new Date(base + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 7 * i);
+    semanas.push(d.toISOString().substring(0, 10));
+  }
+  function faltam(posts) { var tem = (posts || []).map(function (p) { return p.inicio; }); return semanas.filter(function (s) { return tem.indexOf(s) < 0; }); }
+  function antes(nick, posts) {
+    var alvo = nick.toLowerCase();
+    return (posts || []).filter(function (p) { return semanas.indexOf(p.inicio) >= 0 && p.negativos.some(function (n) { return n.toLowerCase() === alvo; }); })
+      .map(function (p) { return p.inicio; }).sort();
+  }
+  var pessoas = [];
+  [[resIns, 'Instrutor', postsIns], [resAv, 'Avaliador', postsAv]].forEach(function (x) {
+    if (!x[0]) return;
+    (x[0].faixas.Negativo || []).forEach(function (p) {
+      var a = antes(p.nick, x[2]);
+      pessoas.push({ nick: p.nick, cargo: x[1], total: p.total, antes: a, reincidente: a.length > 0, acao: a.length ? ACAO_NEGATIVO[x[1]] : ACAO_NEGATIVO.primeira });
+    });
+  });
+  pessoas.sort(function (a, b) { return (b.reincidente ? 1 : 0) - (a.reincidente ? 1 : 0); });
+  return { pessoas: pessoas, semanas: semanas, faltam: { INS: faltam(postsIns), AV: faltam(postsAv) } };
+}
+
+// ---------- Capacitadores: consulta quinzenal (spec 2026-12-13-consulta-capacitadores) ----------
+// Regras do Regimento (cap. IV, art. 2º, III e §5º; cap. VI, art. 1º, II e IV) e da aba `Regras` da planilha dos
+// Capacitadores. Meta, mínimo para o CFSd contar e medalhas chegam em `regras`: nenhum número fixo aqui.
+
+/** 'básica', 'avançada' ou '' (a intermediária não existe mais: fica fora da conta). */
+function semAcento_(texto) { return String(texto || '').toLowerCase().replace(/[áàâã]/g, 'a').replace(/[éê]/g, 'e').replace(/í/g, 'i').replace(/[óôõ]/g, 'o').replace(/ú/g, 'u').replace(/ç/g, 'c'); }
+
+function tipoCapacitacao_(texto) {
+  var t = String(texto || '').toLowerCase().replace(/[áàâã]/g, 'a').replace(/ç/g, 'c');
+  if (t.indexOf('basica') >= 0) return 'básica';
+  if (t.indexOf('avancada') >= 0) return 'avançada';
+  return '';
+}
+
+/** AAAA-MM-DD mais n dias. */
+function maisDias_(iso, n) {
+  var d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().substring(0, 10);
+}
+
+/** Aprovados de uma sessão sem o próprio Capacitador: { unidades, proprio, nomes }. */
+function aprovadosDaSessao_(aprovados, nick) {
+  var nomes = String(aprovados == null ? '' : aprovados).split('/').map(textoLimpo_).filter(function (p) { return p !== ''; });
+  var alvo = String(nick).toLowerCase(), proprio = false;
+  var outros = nomes.filter(function (p) { if (p.toLowerCase() === alvo) { proprio = true; return false; } return true; });
+  return { unidades: outros.length, proprio: proprio, nomes: nomes.length };
+}
+
+/**
+ * Consulta quinzenal dos Capacitadores.
+ * entrada: {
+ *   inicio, fim,                       quinzena (AAAA-MM-DD; dias 01 a 15 ou 16 ao fim do mês)
+ *   regras: { meta, cfsdMinimo, medalhas },  da aba `Regras`
+ *   registros: [{ data, nick, aprovados, capacitacao }],  aba `Dados` (aprovados separados por "/")
+ *   aulas: [{ data, nick, aula }],     aba `Dados` do Relatório de Aulas (só o CFSd conta, 1 por aula)
+ *   membros: [{ nick, situacao: 'ativo' | 'saiu', capacitadorDesde, licenca: { inicio, fim }, promocao: { data, cargo } }],
+ *   prejudicados: [nicks],             marcados pelo ministro na tela
+ *   quinzenas: [{ inicio, fim, nick, meta }]  aba `Quinzenas`, para a reincidência ('Não cumprida' conta como falha)
+ * }
+ * Devolve { tipo: 'CAP', inicio, fim, regras, faixas: { Positivo, Negativo, Casos }, totais, sobras, atencao,
+ *   ajustes, semDono, foraDoTipo, ignorados }.
+ */
+var DIAS_REINCIDENCIA_CAP = 45;
+function calculaCap(entrada) {
+  var rg = entrada.regras || {}, meta = Number(rg.meta), minimo = Number(rg.cfsdMinimo) || 0;
+  var membros = entrada.membros || [], nomes = membros.map(function (m) { return m.nick; });
+  var dia7 = maisDias_(entrada.inicio, 6), dia8 = maisDias_(entrada.inicio, 7);
+  var prej = (entrada.prejudicados || []).map(function (n) { return String(n).toLowerCase(); });
+  var por = {}, fimDe = {};
+  membros.forEach(function (m) {
+    por[m.nick] = { nick: m.nick, capacitacoes: 0, cfsdAulas: 0, cfsd: 0, pontos: 0, total: 0 };
+    // Promovido a outro cargo na quinzena: a meta de Capacitador fecha na véspera do post (cap. VI, art. 1º, §2º).
+    var p = m.promocao;
+    fimDe[m.nick] = p && p.data && p.data > entrada.inicio && p.data <= entrada.fim ? maisDias_(p.data, -1) : entrada.fim;
+  });
+  var ajustes = [], semDono = [], foraDoTipo = [], atencao = [], sobras = [], ignorados = 0, totalDados = 0, totalBruto = 0;
+
+  (entrada.registros || []).forEach(function (r) {
+    if (!dentro_(r.data, entrada.inicio, entrada.fim)) { ignorados++; return; }
+    totalBruto += aprovadosDaSessao_(r.aprovados, '').nomes; // a coluna inteira, para mostrar ao lado do que conta
+    var tipo = tipoCapacitacao_(r.capacitacao);
+    if (!tipo) { foraDoTipo.push({ escrito: textoLimpo_(r.nick), data: r.data, capacitacao: textoLimpo_(r.capacitacao) }); return; }
+    var dono = normalizaNick(r.nick, nomes);
+    var semNome = dono.como === 'sem dono' || dono.como === 'ambiguo';
+    var s = aprovadosDaSessao_(r.aprovados, semNome ? r.nick : dono.nick);
+    totalDados += s.unidades;
+    if (s.proprio || s.unidades === 0) {
+      atencao.push({ nick: semNome ? textoLimpo_(r.nick) : dono.nick, data: r.data, nomes: s.nomes, unidades: s.unidades,
+        motivo: s.proprio ? 'O próprio Capacitador está entre os aprovados: o nome dele não conta.' : 'Sessão sem aprovado: vale 0.' });
+    }
+    if (semNome) {
+      var linha = { escrito: textoLimpo_(r.nick), data: r.data, unidades: s.unidades, como: dono.como, candidatos: dono.candidatos || [] };
+      semDono.push(linha);
+      if (s.unidades) sobras.push({ nick: linha.escrito, data: r.data, unidades: s.unidades, motivo: 'Nick sem dono entre os Capacitadores.' });
+      return;
+    }
+    if (dono.como !== 'igual') ajustes.push({ escrito: textoLimpo_(r.nick), nick: dono.nick, como: dono.como, unidades: s.unidades });
+    if (r.data > fimDe[dono.nick]) {
+      if (s.unidades) sobras.push({ nick: dono.nick, data: r.data, unidades: s.unidades, motivo: 'Depois da promoção: a meta de Capacitador fechou na véspera.' });
+      return;
+    }
+    por[dono.nick].capacitacoes += s.unidades;
+  });
+
+  // CFSd: no Relatório de Aulas a maioria das linhas é de Instrutor. Só nick igual (ou com outra maiúscula) conta,
+  // para não dar a aula de um Instrutor a um Capacitador de nick parecido.
+  (entrada.aulas || []).forEach(function (a) {
+    if (tipoAula_(a.aula) !== 'CFSd' || !dentro_(a.data, entrada.inicio, entrada.fim)) return;
+    var dono = normalizaNick(a.nick, nomes);
+    if ((dono.como === 'igual' || dono.como === 'maiuscula') && a.data <= fimDe[dono.nick]) por[dono.nick].cfsdAulas++;
+  });
+
+  var faixas = { Positivo: [], Negativo: [], Casos: [] };
+  membros.forEach(function (m, ordem) {
+    var p = por[m.nick];
+    p.ordem = ordem;
+    p.cfsd = p.capacitacoes >= minimo ? p.cfsdAulas : 0;
+    p.pontos = p.total = p.capacitacoes + p.cfsd;
+    var lic = m.licenca && m.licenca.inicio && m.licenca.inicio <= entrada.fim && (!m.licenca.fim || m.licenca.fim >= entrada.inicio) ? m.licenca : null;
+    if (lic) p.licenca = { inicio: lic.inicio, fim: lic.fim || '', isenta: lic.inicio <= dia8 };
+    if (fimDe[m.nick] !== entrada.fim) p.promocao = { data: m.promocao.data, cargo: m.promocao.cargo || '', contaAte: fimDe[m.nick] };
+    if (m.situacao === 'saiu') {
+      if (!p.capacitacoes && !p.cfsdAulas) return; // quem saiu só entra se aplicou na quinzena
+      p.motivo = 'Saiu';
+    } else if (p.licenca && p.licenca.isenta) p.motivo = 'Em licença';
+    else if (m.capacitadorDesde && m.capacitadorDesde > dia7 && m.capacitadorDesde <= entrada.fim) p.motivo = 'Promovido a Capacitador em ' + dataBr_(m.capacitadorDesde).substring(0, 5);
+    else if (prej.indexOf(m.nick.toLowerCase()) >= 0) p.motivo = 'Prejudicado na meta';
+    if (p.capacitacoes >= meta) { delete p.motivo; faixas.Positivo.push(p); }
+    else if (p.motivo) faixas.Casos.push(p);
+    else faixas.Negativo.push(p);
+    if (p.promocao && p.capacitacoes < meta) {
+      p.aviso = 'Promovido a ' + (p.promocao.cargo || 'outro cargo') + ' em ' + dataBr_(p.promocao.data).substring(0, 5) +
+        ': ficou abaixo da meta, e o §2º do art. 1º (cap. VI) cancela a promoção. A Central só avisa; leve à liderança.';
+    }
+  });
+  // Reincidência (cap. IV, art. 2º, §5º): o Negativo desta quinzena com outra "Não cumprida" terminada nos 45 dias antes
+  // do fim desta leva o aviso. Licença, isenção e "Saiu" têm outro texto na aba Quinzenas e não contam como falha.
+  var desde45 = maisDias_(entrada.fim, -DIAS_REINCIDENCIA_CAP);
+  faixas.Negativo.forEach(function (p) {
+    var antes = (entrada.quinzenas || []).filter(function (q) {
+      return textoLimpo_(q.nick).toLowerCase() === p.nick.toLowerCase() && semAcento_(textoLimpo_(q.meta)) === 'nao cumprida' && q.fim >= desde45 && q.fim < entrada.inicio;
+    }).map(function (q) { return { inicio: q.inicio, fim: q.fim }; });
+    if (antes.length) p.reincidencia = { antes: antes, aviso: '2ª falha em 45 dias: também não cumpriu a meta de ' + antes.map(function (q) { return dataBr_(q.inicio).substring(0, 5) + ' a ' + dataBr_(q.fim).substring(0, 5); }).join(' e de ') + '. O §5º do art. 2º (cap. IV) pede rebaixamento interno. A Central só avisa; leve à liderança.' };
+  });
+  function ordemCap(l) { return l.sort(function (a, b) { return b.pontos - a.pontos || b.capacitacoes - a.capacitacoes || a.ordem - b.ordem; }); }
+  ['Positivo', 'Negativo', 'Casos'].forEach(function (k) { ordemCap(faixas[k]); });
+
+  var listados = 0, cfsd = 0;
+  faixas.Positivo.concat(faixas.Negativo, faixas.Casos).forEach(function (p) { listados += p.capacitacoes; cfsd += p.cfsd; });
+  return {
+    tipo: 'CAP', inicio: entrada.inicio, fim: entrada.fim,
+    regras: { meta: meta, cfsdMinimo: minimo, medalhas: Number(rg.medalhas) || 0 },
+    faixas: faixas,
+    totais: { capacitacoes: totalDados, bruto: totalBruto, listados: listados, diferenca: totalDados - listados, cfsd: cfsd },
+    sobras: sobras, atencao: atencao, ajustes: ajustes, semDono: semDono, foraDoTipo: foraDoTipo, ignorados: ignorados
+  };
+}
+
+// ---------- BBCode dos Capacitadores: o mesmo molde dos posts do t37492 ----------
+
+var MESES_FORUM = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var CAP_FAIXA = '[left][table bgcolor="00529e" style="border-radius: 14px 14px 0px 0px; overflow: hidden; width: 28%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);"][tr][td style="padding: 7px;"][color=#f8f8ff][size=14][b]{t}[/b][/size][/color][/td][/tr][/table][/left]';
+var CAP_CAIXA = '[table bgcolor="#edf5fc" style="border-radius: 0px 16px 16px 16px; overflow: hidden; width: 100%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);"][tr][td][left]';
+
+/** "16 Nov 2026": o mês abreviado em inglês, como o fórum escreve. */
+function dataForum_(iso) { return iso.substring(8, 10) + ' ' + MESES_FORUM[Number(iso.substring(5, 7)) - 1] + ' ' + iso.substring(0, 4); }
+function doisDigitos_(n) { return n < 10 && n >= 0 ? '0' + n : String(n); }
+
+function linhaCap_(p, cor) {
+  var c = p.capacitacoes;
+  return '[color=' + cor + '][b]• [/b][/color]' + p.nick + ' - ' + doisDigitos_(p.pontos) + ' Pontos - [b]' + doisDigitos_(c) + ' ' +
+    (c === 1 ? 'capacitação' : 'capacitações') + ' - ' + doisDigitos_(p.cfsd) + ' CFSd[/b]' + (p.motivo ? ' - ' + p.motivo : '');
+}
+
+function blocoCap_(titulo, linhas) {
+  return CAP_FAIXA.replace('{t}', titulo) + '\n' + CAP_CAIXA + '\n' + (linhas.length ? linhas.join('\n') : 'Não houveram') + '[/left][/td][/tr][/table]\n';
+}
+
+/** Post do desempenho quinzenal dos Capacitadores. res vem de calculaCap. */
+function montaBbcodeCap(res) {
+  var f = res.faixas, corpo = [
+    blocoCap_('CAPACITADORES POSITIVOS:', f.Positivo.map(function (p) { return linhaCap_(p, '#0000ff'); })),
+    blocoCap_('CAPACITADORES NEGATIVOS:', f.Negativo.map(function (p) { return linhaCap_(p, '#ff0000'); }))
+  ];
+  if (f.Casos.length) corpo.push(blocoCap_('CAPACITADORES EM CASOS ESPECIAIS:', f.Casos.map(function (p) { return linhaCap_(p, '#808080'); })));
+  return '[table bgcolor="00529e" style="border-radius: 23px; overflow: hidden; width: 100%; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);"][tr][td][img]https://2img.net/i.imgur.com/n3Y0d1g.gif[/img]\n' +
+    '[center][table bgcolor="#f8f8ff" style="border-radius: 16px; overflow: hidden; width: 100%; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);"][tr][td][font=Poppins]' +
+    '[center][table bgcolor="00529e" style="border-radius: 14px 5px; overflow: hidden; width: 100%; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);"][tr][td][color=#f8f8ff][size=18][b]DESEMPENHO QUINZENAL - CAPACITADORES[/b][/size][/color][/td][/tr][/table][/center]\n' +
+    '[center]Este é o balanço quinzenal dos [color=#0000ff][b]Capacitadores[/b][/color] no período [b]' + dataForum_(res.inicio) + ' à ' + dataForum_(res.fim) + '[/b][/center]\n\n' +
+    corpo.join('\n') +
+    '\n[table bgcolor="9fc6ea" style="border-radius: 14px; overflow: hidden; width: 100%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);"][tr][td style="padding: 7px;"][size=13][b][color=#00529e]➥[/color][/b] ' +
+    '[b]Total de Capacitações aplicadas durante a quinzena:[/b] [' + res.totais.capacitacoes + '][/size][/td][/tr][/table][/font][/td][/tr][/table][/center]\n\n' +
+    '[size=12][color=#f8f8ff][b][img(10px,10px)]https://2img.net/i.imgur.com/GoqL8ud.png[/img] Reservam-se os direitos à Companhia dos Instrutores[/b][/color][/size][/td][/tr][/table]';
+}
+
+/** Última quinzena fechada antes de `hoje`: dia 16 em diante, a de 01 a 15; antes, a de 16 ao fim do mês passado. */
+function quinzenaFechada(hoje) {
+  var a = Number(hoje.substring(0, 4)), m = Number(hoje.substring(5, 7)), dia = Number(hoje.substring(8, 10));
+  var mes = function (ano, mm) { return ano + '-' + ('0' + mm).slice(-2); };
+  if (dia >= 16) return { inicio: mes(a, m) + '-01', fim: mes(a, m) + '-15' };
+  var pa = m === 1 ? a - 1 : a, pm = m === 1 ? 12 : m - 1;
+  return { inicio: mes(pa, pm) + '-16', fim: maisDias_(mes(a, m) + '-01', -1) };
+}
+
+/**
+ * Capacitadores da quinzena pela listagem dos INS: quem está no grupo `capacitadores`, mais quem aplicou e saiu do
+ * grupo. Quem foi para os Estagiários com promoção dentro da quinzena leva `promocao` (cap. VI, art. 1º, §2º); quem
+ * aplicou e não está em nenhum dos dois fica 'saiu'. Licença vem de `licenseSpoiler`, pelo nick sem "(Reserva)".
+ * As datas da listagem são texto pt-BR ("05 JAN 2025"). Devolve [{ nick, situacao, capacitadorDesde, licenca, promocao }].
+ */
+function capacitadoresDaListagem(listagem, nicksQueAplicaram, inicio, fim) {
+  // Nick vira chave de objeto: "constructor" não pode achar o que é do Object.
+  function tem(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  // O Firebase devolve lista com buraco como objeto: aceita os dois.
+  function lista_(l) { return Array.isArray(l) ? l : l && typeof l === 'object' ? Object.keys(l).map(function (k) { return l[k]; }) : []; }
+  function membrosDe(g) { return lista_(listagem && listagem[g]).filter(function (m) { return m && m.name && !m.vacant; }); }
+  function promocaoDe(m) { return dataDoPost_(m.dateEnd || m.date || ''); }
+  var lic = {}, spoiler = (listagem && listagem.licenseSpoiler) || {};
+  Object.keys(spoiler).forEach(function (cargo) {
+    lista_(spoiler[cargo]).forEach(function (l) {
+      if (!l) return;
+      var nick = textoLimpo_(String(l.name || '').replace(/\(Reserva\)/i, '')).toLowerCase();
+      var ini = dataDoPost_(l.startDate || l.range || '');
+      if (nick && ini) lic[nick] = { inicio: ini, fim: dataDoPost_(l.returnDate || '') };
+    });
+  });
+  var lista = [], vistos = {};
+  function poe(m) { var k = m.nick.toLowerCase(); vistos[k] = true; if (tem(lic, k)) m.licenca = lic[k]; lista.push(m); }
+  membrosDe('capacitadores').forEach(function (m) {
+    var nick = textoLimpo_(m.name);
+    if (!tem(vistos, nick.toLowerCase())) poe({ nick: nick, situacao: 'ativo', capacitadorDesde: promocaoDe(m) });
+  });
+  var estag = {};
+  membrosDe('estagiarios').forEach(function (m) { estag[textoLimpo_(m.name).toLowerCase()] = promocaoDe(m); });
+  var conhecidos = lista.map(function (m) { return m.nick; });
+  (nicksQueAplicaram || []).forEach(function (escrito) {
+    var t = textoLimpo_(escrito), d = normalizaNick(t, conhecidos);
+    if (d.como !== 'sem dono' || !t || tem(vistos, t.toLowerCase())) return;
+    var promo = tem(estag, t.toLowerCase()) ? estag[t.toLowerCase()] : '';
+    if (!tem(estag, t.toLowerCase())) poe({ nick: t, situacao: 'saiu' });
+    // Promovido depois do fim (a consulta sai dias depois): foi Capacitador a quinzena inteira.
+    else if (promo && promo > fim) poe({ nick: t, situacao: 'ativo' });
+    else if (promo && promo > inicio) poe({ nick: t, situacao: 'ativo', promocao: { data: promo, cargo: 'Estagiário' } });
+  });
+  return lista;
+}
+
+/**
+ * Medalhas efetivas da quinzena dos Capacitadores para o Cofre (spec financas-saidas-e-medalhas, tarefa 3):
+ * Positivo leva o valor da aba Regras, Negativo o mesmo valor negativo (decisão de 13/12, até o RH dizer outro),
+ * Casos especiais não recebem. res vem de calculaCap (ou do `resultado` de consultaCapComDecisoes).
+ * Devolve [{ nick, faixa, capacitacoes, pontos, medalhas }].
+ */
+function medalhasCap(res) {
+  var valor = Number(res && res.regras && res.regras.medalhas), lista = [];
+  if (!res || isNaN(valor)) return lista;
+  [['Positivo', valor], ['Negativo', -valor]].forEach(function (f) {
+    (res.faixas[f[0]] || []).forEach(function (p) { lista.push({ nick: p.nick, faixa: f[0], capacitacoes: p.capacitacoes, pontos: p.pontos, medalhas: f[1] }); });
+  });
+  return lista;
+}
+
+/**
+ * Bot do corredor dos Capacitadores (spec, tarefa 8): só o 1º lugar entre os Positivos, por pontos e depois capacitações.
+ * Empate no topo: a Central não escolhe, devolve os empatados para o ministro marcar. Se o 1º for o mesmo da quinzena
+ * anterior (maior Total da aba Quinzenas na quinzena que fechou na véspera), o bot fica como está.
+ * Devolve { nick, empatados, anterior, mesmo }; nick '' quando ninguém cumpriu a meta ou há empate.
+ */
+function botCapacitador(res, quinzenas) {
+  var pos = (res && res.faixas && res.faixas.Positivo) || [], topo = pos[0];
+  var empatados = topo ? pos.filter(function (p) { return p.pontos === topo.pontos && p.capacitacoes === topo.capacitacoes; }).map(function (p) { return p.nick; }) : [];
+  var vespera = res && res.inicio ? maisDias_(res.inicio, -1) : '', maior = -1, anterior = [];
+  (quinzenas || []).forEach(function (q) {
+    var t = Number(q.total);
+    if (q.fim !== vespera || isNaN(t) || q.total === '' || q.total == null) return;
+    if (t > maior) { maior = t; anterior = [q.nick]; } else if (t === maior) anterior.push(q.nick);
+  });
+  var nick = empatados.length === 1 ? empatados[0] : '';
+  return { nick: nick, empatados: empatados.length > 1 ? empatados : [], anterior: anterior,
+    mesmo: !!nick && anterior.length === 1 && anterior[0].toLowerCase() === nick.toLowerCase() };
+}
+
+/**
+ * Estagiários promovidos dentro da quinzena que não estão entre os Capacitadores lidos (não aplicaram nada).
+ * A listagem não diz o cargo anterior, então a Central não os põe no post: vira aviso para o ministro conferir.
+ * Devolve [{ nick, data }].
+ */
+function promovidosSemRegistro(listagem, membros, inicio, fim) {
+  var l = listagem && listagem.estagiarios, conhecidos = {};
+  (membros || []).forEach(function (m) { conhecidos['n:' + m.nick.toLowerCase()] = true; });
+  return (Array.isArray(l) ? l : l && typeof l === 'object' ? Object.keys(l).map(function (k) { return l[k]; }) : [])
+    .filter(function (m) { return m && m.name && !m.vacant; })
+    .map(function (m) { return { nick: textoLimpo_(m.name), data: dataDoPost_(m.dateEnd || m.date || '') }; })
+    .filter(function (p) { return p.data > inicio && p.data <= fim && !conhecidos['n:' + p.nick.toLowerCase()]; });
+}
+
+/** Aba `Regras` ([{ Parâmetro, Valor }]) para { meta, cfsdMinimo, medalhas }. Regra que falta vira erro: nada de número fixo. */
+var REGRAS_CAP = { meta: 'Meta quinzenal (instrutores aprovados)', cfsdMinimo: 'CFSd conta a partir de (aprovados)', medalhas: 'Medalhas por meta cumprida' };
+function regrasCap(linhas) {
+  var achou = {};
+  (linhas || []).forEach(function (l) { achou[textoLimpo_(l['Parâmetro'])] = l['Valor']; });
+  var r = {};
+  Object.keys(REGRAS_CAP).forEach(function (k) {
+    var v = Number(String(achou[REGRAS_CAP[k]] === undefined ? '' : achou[REGRAS_CAP[k]]).replace(',', '.'));
+    if (achou[REGRAS_CAP[k]] === undefined || String(achou[REGRAS_CAP[k]]).trim() === '' || isNaN(v)) throw new Error('Falta a regra "' + REGRAS_CAP[k] + '" na aba Regras da planilha dos Capacitadores.');
+    r[k] = v;
+  });
+  return r;
+}
+
+/**
+ * Consulta dos Capacitadores com as decisões do ministro, para a tela (a conta é a de calculaCap).
+ * decisoes: { itens: { chave: { acao: 'visto' | 'dele' | 'nao' } }, prejudicados: [nicks] }.
+ * Cada coisa que a Central não decide sozinha vira item para conferir: o próprio nome entre os aprovados, a sessão
+ * vazia, o nick corrigido ('dele' conta, 'nao' sai da conta), o registro sem dono, o tipo que não existe, a sobra no
+ * total e o aviso do §2º. Item sem decisão trava o post, como na consulta dos INS.
+ */
+function consultaCapComDecisoes(entrada, decisoes) {
+  var d = decisoes || {}, dec = d.itens || {};
+  function decisao(chave, acoes) { var x = dec[chave]; return x && acoes.indexOf(x.acao) >= 0 ? { acao: x.acao } : null; }
+  var base = calculaCap(entrada), itens = [];
+  base.ajustes.forEach(function (a) {
+    var chave = 'ajuste:' + a.escrito;
+    if (!itens.some(function (i) { return i.chave === chave; })) itens.push({ chave: chave, tipo: 'ajuste', escrito: a.escrito, nick: a.nick, como: a.como, acoes: ['dele', 'nao'] });
+  });
+  var fora = {};
+  itens.forEach(function (i) { if ((decisao(i.chave, i.acoes) || {}).acao === 'nao') fora[i.escrito] = true; });
+  var efetiva = JSON.parse(JSON.stringify(entrada));
+  efetiva.registros = (entrada.registros || []).filter(function (r) { return !fora[textoLimpo_(r.nick)]; });
+  var nomes = (entrada.membros || []).map(function (m) { return m.nick.toLowerCase(); });
+  efetiva.prejudicados = (d.prejudicados || []).filter(function (n) { return nomes.indexOf(String(n).toLowerCase()) >= 0; });
+  var res = calculaCap(efetiva);
+  res.atencao.forEach(function (a) { itens.push({ chave: 'atencao:' + a.nick + ':' + a.data, tipo: 'atencao', nick: a.nick, data: a.data, unidades: a.unidades, texto: a.motivo, acoes: ['visto'] }); });
+  res.semDono.forEach(function (s) { itens.push({ chave: 'semdono:' + s.escrito + ':' + s.data, tipo: 'semdono', escrito: s.escrito, data: s.data, unidades: s.unidades, candidatos: s.candidatos, acoes: ['visto'] }); });
+  res.foraDoTipo.forEach(function (f) { itens.push({ chave: 'tipo:' + f.escrito + ':' + f.data, tipo: 'tipo', escrito: f.escrito, data: f.data, capacitacao: f.capacitacao, acoes: ['visto'] }); });
+  res.sobras.filter(function (s) { return s.motivo.indexOf('promoção') >= 0; }).forEach(function (s) {
+    itens.push({ chave: 'sobra:' + s.nick + ':' + s.data, tipo: 'sobra', nick: s.nick, data: s.data, unidades: s.unidades, texto: s.motivo, acoes: ['visto'] });
+  });
+  res.faixas.Negativo.filter(function (p) { return p.reincidencia; }).forEach(function (p) {
+    itens.push({ chave: 'reincidencia:' + p.nick, tipo: 'reincidencia', nick: p.nick, texto: p.reincidencia.aviso, acoes: ['visto'] });
+  });
+  (entrada.semRegistro || []).forEach(function (p) {
+    itens.push({ chave: 'semregistro:' + p.nick, tipo: 'semregistro', nick: p.nick, data: p.data, acoes: ['visto'],
+      texto: 'Promovido a Estagiário em ' + dataBr_(p.data).substring(0, 5) + ' e sem capacitação na quinzena. Se era Capacitador, fica abaixo da meta e o §2º do art. 1º (cap. VI) cancela a promoção. A listagem não diz o cargo anterior: confira e leve à liderança.' });
+  });
+  res.faixas.Negativo.concat(res.faixas.Casos).filter(function (p) { return p.aviso; }).forEach(function (p) {
+    itens.push({ chave: 'promocao:' + p.nick, tipo: 'promocao', nick: p.nick, texto: p.aviso, acoes: ['visto'] });
+  });
+  itens.forEach(function (i) { i.decisao = decisao(i.chave, i.acoes); });
+  var pendentes = itens.filter(function (i) { return !i.decisao; }).length;
+  var sobras = 0;
+  res.sobras.forEach(function (s) { sobras += s.unidades; });
+  var contas = [{ rotulo: 'Capacitações: total da quinzena e listados mais o que sobrou', a: res.totais.capacitacoes, b: res.totais.listados + sobras }];
+  contas.forEach(function (c) { c.ok = c.a === c.b; });
+  var conferencia = { ok: contas.every(function (c) { return c.ok; }), contas: contas };
+  var bbcode = montaBbcodeCap(res), aninhamento = confereBbcode(bbcode), bloqueios = [];
+  if (pendentes) bloqueios.push('Falta conferir ' + pendentes + (pendentes === 1 ? ' caso.' : ' casos.'));
+  if (!conferencia.ok) bloqueios.push('As contas não batem. Não poste antes de achar a diferença.');
+  if (!aninhamento.ok) bloqueios.push('O texto tem tag com problema.');
+  return { tipo: 'CAP', entrada: efetiva, resultado: res, bbcode: bbcode, aninhamento: aninhamento, itens: itens, pendentes: pendentes,
+    conferencia: conferencia, bloqueios: bloqueios, podePostar: bloqueios.length === 0 };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Documentação (spec documentacao-ouvidoria-e-projetos): Ouvidoria dos INS (t33708), vereditos e pontos dos projetos.
+// Só lê texto que a página já tem (posts do fórum, o h380 colado). Nada aqui posta, carimba ou lança ponto.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** "Projeto", "Sugestão" ou "Alteração/Correção" para o texto livre do tipo (com ou sem HTML em volta); '' se não entender. */
+function tipoDaProposta_(s) {
+  var t = textoLimpo_(String(s == null ? '' : s).replace(/<[^>]*>/g, ' ')).toLowerCase();
+  if (/^proj/.test(t)) return 'Projeto';
+  if (/^sug/.test(t)) return 'Sugestão';
+  if (/^alt|^corre/.test(t)) return 'Alteração/Correção';
+  return '';
+}
+
+/** O tipo marcado no formulário, nos dois formatos que ele teve: "( X ) Projeto" ou "Projeto ( X )". '' se não há uma marca só. */
+function tipoMarcado_(texto) {
+  var cx = '\\(\\s*([Xx]?)\\s*\\)', es = '\\s*', rot = ['Projeto', 'Sugest[ãa]o', 'Altera[çc][ãa]o\\/Corre[çc][ãa]o'];
+  var antes = new RegExp(cx + es + rot[0] + es + cx + es + rot[1] + es + cx + es + rot[2], 'i');
+  var depois = new RegExp(rot[0] + es + cx + es + rot[1] + es + cx + es + rot[2] + es + cx, 'i');
+  var m = antes.exec(texto) || depois.exec(texto);
+  if (!m) return '';
+  var marcas = [m[1], m[2], m[3]].map(function (x) { return x !== ''; });
+  if (marcas.filter(Boolean).length !== 1) return '';
+  return ['Projeto', 'Sugestão', 'Alteração/Correção'][marcas.indexOf(true)];
+}
+
+/** O último "Veredito:" do post como 'Aprovado', 'Aprovado com correção' ou 'Reprovado'; null se não há (ou é Pendente). */
+function carimboDoPost_(texto) {
+  var re = /Veredito:\s*(?:\[color=[^\]]*\]\s*)?(Aprovado\s+com\s+corre[çc][ãa]o|Aprovado|Reprovado|Pendente)/gi, m, ultimo = null;
+  while ((m = re.exec(texto))) ultimo = m[1];
+  if (!ultimo) return null;
+  var u = ultimo.toLowerCase();
+  return /^aprovado\s+com/.test(u) ? 'Aprovado com correção' : /^aprovado/.test(u) ? 'Aprovado' : /^reprovado/.test(u) ? 'Reprovado' : null;
+}
+
+/**
+ * Lê os posts de uma página do tópico da Ouvidoria dos INS (t33708). `posts`: lista com o texto de cada post, ou o texto
+ * corrido da página (aí cada "Nick:" abre um post). Devolve, na ordem, itens com `tipoDoPost`:
+ *  - 'proposta': { ordem, nick, tipo, carimbo, temFormulario: true } (o número vem de "Número de ordem" ou "Número deOrdem",
+ *    que o formulário escreveu das duas formas; um parser só da primeira perde as ordens de 96 em diante sem avisar);
+ *  - 'aviso': { proximo } (o post do fiscal com "Próximo número de ordem: N");
+ *  - 'semFormulario': { trecho } (post com texto e sem o formulário).
+ */
+function propostasDoTopico(posts) {
+  var lista = Array.isArray(posts) ? posts : String(posts == null ? '' : posts).split(/(?=Nick:)/);
+  var saida = [];
+  lista.forEach(function (bruto) {
+    var texto = String(bruto == null ? '' : bruto);
+    if (!textoLimpo_(texto)) return;
+    var semAviso = texto.replace(/Pr[óo]ximo\s+n[úu]mero\s+de\s+ordem:\s*\d+/gi, ' '); // "Próximo número de ordem" não é o número da proposta
+    var ordem = semAviso.match(/N[úu]mero\s+de\s*Ordem:\s*(\d+)/i);
+    if (ordem) {
+      var nick = texto.match(/Nick:\s*([\s\S]*?)\s*N[úu]mero\s+de\s*Ordem:/i);
+      saida.push({ tipoDoPost: 'proposta', ordem: Number(ordem[1]), nick: nick ? textoLimpo_(nick[1]) : '', tipo: tipoMarcado_(texto), carimbo: carimboDoPost_(texto), temFormulario: true });
+      return;
+    }
+    var aviso = texto.match(/Pr[óo]ximo\s+n[úu]mero\s+de\s+ordem:\s*(\d+)/i);
+    if (aviso) { saida.push({ tipoDoPost: 'aviso', proximo: Number(aviso[1]) }); return; }
+    saida.push({ tipoDoPost: 'semFormulario', temFormulario: false, trecho: textoLimpo_(texto).substring(0, 80) });
+  });
+  return saida;
+}
+
+var TEXTO_AVISO_OUVIDORIA = '[INS] Projetos Avaliados! ✓Confira o veredito e comentários acerca de sua proposta clicando aqui ' +
+  '(https://www.policiarcc.com/h380-ins-ouvidoria#projetos). Próximo número de ordem: {N} ' +
+  'Agradecemos o seu empenho em colaborar com a companhia. Continue sempre enviando suas contribuições aqui!';
+
+/**
+ * Fiscalização da Ouvidoria (quinta): confere a numeração das propostas lidas (propostasDoTopico).
+ * Devolve { primeira, ultima, faltando: [ordens], repetidas: [{ ordem, nicks }], semFormulario: [{ trecho }], semTipo: [ordens],
+ * porTipo, proximo, avisoVisto, precisaAviso, aviso }. Só vale para o trecho lido: a ordem "faltando" está entre a menor e
+ * a maior que apareceram, então uma página só não aponta falta antes dela. `aviso` é o texto visto nos posts do fiscal, com o
+ * número certo; a formatação em BBCode do post não é conhecida e fica fora (spec, Dúvidas).
+ */
+function fiscalizaOuvidoria(itens) {
+  var props = (itens || []).filter(function (x) { return x.tipoDoPost === 'proposta'; });
+  var avisos = (itens || []).filter(function (x) { return x.tipoDoPost === 'aviso'; });
+  var por = {}, porTipo = { 'Projeto': 0, 'Sugestão': 0, 'Alteração/Correção': 0 }, semTipo = [];
+  props.forEach(function (p) {
+    (por[p.ordem] = por[p.ordem] || []).push(p);
+    if (p.tipo) porTipo[p.tipo]++; else if (semTipo.indexOf(p.ordem) < 0) semTipo.push(p.ordem);
+  });
+  var ordens = Object.keys(por).map(Number).sort(function (a, b) { return a - b; });
+  var primeira = ordens.length ? ordens[0] : null, ultima = ordens.length ? ordens[ordens.length - 1] : null;
+  var faltando = [], repetidas = [];
+  for (var o = primeira; primeira != null && o <= ultima; o++) if (!por[o]) faltando.push(o);
+  ordens.forEach(function (o) { if (por[o].length > 1) repetidas.push({ ordem: o, nicks: por[o].map(function (p) { return p.nick; }) }); });
+  var proximo = ultima == null ? null : ultima + 1;
+  var avisoVisto = avisos.length ? avisos[avisos.length - 1].proximo : null;
+  return {
+    primeira: primeira, ultima: ultima, faltando: faltando, repetidas: repetidas,
+    semFormulario: (itens || []).filter(function (x) { return x.tipoDoPost === 'semFormulario'; }).map(function (x) { return { trecho: x.trecho }; }),
+    semTipo: semTipo.sort(function (a, b) { return a - b; }), porTipo: porTipo, proximo: proximo, avisoVisto: avisoVisto,
+    precisaAviso: proximo != null && avisoVisto !== proximo,
+    aviso: proximo == null ? '' : TEXTO_AVISO_OUVIDORIA.replace('{N}', proximo)
+  };
+}
+
+// Pontos do Ranking Interno (h385), categoria CONTRIBUIÇÃO, por tipo de proposta aprovada. Fonte: as listas de domingo de
+// 16/11, 22/11 e 29/11/2026 (Projeto 15, Sugestão 08, Alteração/Correção 03). "Aprovado com correção" pontua como Aprovado.
+var PONTOS_CONTRIBUICAO = { 'Projeto': 15, 'Sugestão': 8, 'Alteração/Correção': 3 };
+var CARIMBOS_VEREDITO = {
+  'Aprovado': '[b]Veredito: [color=#378233]Aprovado[/color][/b]',
+  'Aprovado com correção': '[b]Veredito: [color=#378233]Aprovado com correção[/color][/b]',
+  'Reprovado': '[b]Veredito: [color=red]Reprovado[/color][/b]'
+};
+var URL_RANKING_INTERNO = 'https://www.policiarcc.com/h385-';
+
+function semHtml_(x) { return textoLimpo_(String(x == null ? '' : x).replace(/<[^>]*>/g, ' ')); }
+
+/** "dd/mm/aaaa hh:mm" (ou o que o Date entender) como número para comparar; 0 se não entender. */
+function dataHoraNum_(s) {
+  var t = String(s || ''), m = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})[ ,]*(\d{1,2})?:?(\d{2})?/);
+  if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
+  var d = Date.parse(t);
+  return isNaN(d) ? 0 : d;
+}
+
+/**
+ * Os registros do h380 que a pessoa colou: a lista, o objeto com "registros" ou o JSON em texto. Cada campo vem sem HTML.
+ * Devolve [{ dataHora, ordem, nick, tipo, tema, veredito }] (ordem número, tipo normalizado). Lixo vira lista vazia.
+ */
+function registrosDoH380(entrada) {
+  var d = entrada;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return []; } }
+  if (d && !Array.isArray(d) && Array.isArray(d.registros)) d = d.registros;
+  if (!Array.isArray(d)) return [];
+  var lista = [];
+  d.forEach(function (r) {
+    if (!r || typeof r !== 'object') return;
+    var ordem = Number(semHtml_(r.ordem));
+    if (!isFinite(ordem) || ordem <= 0) return;
+    lista.push({ dataHora: semHtml_(r.dataHora), ordem: ordem, nick: semHtml_(r.nick), tipo: tipoDaProposta_(r.tipo), tema: semHtml_(r.tema), veredito: semHtml_(r.veredito) });
+  });
+  return lista;
+}
+
+/** 'Aprovado', 'Aprovado com correção', 'Reprovado' ou 'Pendente' para o texto do veredito ("Reprovado pelo ministério"...). */
+function vereditoDoH380_(s) {
+  var t = String(s || '').toLowerCase();
+  if (/^\s*aprovado.*corre[çc]/.test(t)) return 'Aprovado com correção';
+  if (/^\s*aprovado/.test(t)) return 'Aprovado';
+  if (/^\s*reprovado/.test(t)) return 'Reprovado';
+  return 'Pendente';
+}
+
+/**
+ * Vereditos e pontos da semana (domingo). Entrada: { registros (h380 colado), propostas (propostasDoTopico), deOrdem, ateOrdem }.
+ * O lote vai de `deOrdem` (se vazia, a primeira ordem decidida cujo post ainda não tem carimbo) até `ateOrdem` (se vazia, a
+ * última ordem lida na Ouvidoria: o h380 também guarda uma numeração antiga, mais alta). O tipo vale o do post.
+ * Devolve { deOrdem, ateOrdem, precisaDeOrdem, motivo, linhas, pendentes, acimaDoTopico, semCarimbo, fechada, total, porAutor,
+ * provaRegistro }. Cada linha: { ordem, nick, tipo, veredito, aprovado, pontos, carimbo, situacao, avisos }, situacao em
+ * 'semCarimbo' | 'carimbado' | 'naoLida' (post fora das páginas lidas). Não carimba nem lança nada.
+ */
+function vereditosDaSemana(entrada) {
+  var e = entrada || {}, props = (e.propostas || []).filter(function (x) { return x.tipoDoPost === 'proposta'; });
+  var postsPor = {};
+  props.forEach(function (p) { (postsPor[p.ordem] = postsPor[p.ordem] || []).push(p); });
+  var lidas = Object.keys(postsPor).map(Number);
+  var ate = Number(e.ateOrdem) || (lidas.length ? Math.max.apply(null, lidas) : 0);
+  // Uma linha por ordem; se repetir no h380, a de data mais nova.
+  var porOrdem = {}, repetidas = {};
+  registrosDoH380(e.registros).forEach(function (r) {
+    var antes = porOrdem[r.ordem];
+    if (antes) repetidas[r.ordem] = true;
+    if (!antes || dataHoraNum_(r.dataHora) >= dataHoraNum_(antes.dataHora)) porOrdem[r.ordem] = r;
+  });
+  function postDe(r) {
+    var l = postsPor[r.ordem] || [];
+    return l.filter(function (p) { return p.nick.toLowerCase() === r.nick.toLowerCase(); })[0] || l[0] || null;
+  }
+  var todas = Object.keys(porOrdem).map(function (k) { return porOrdem[k]; }).sort(function (a, b) { return a.ordem - b.ordem; });
+  var acima = ate ? todas.filter(function (r) { return r.ordem > ate; }).map(function (r) { return r.ordem; }) : [];
+  var noAlcance = ate ? todas.filter(function (r) { return r.ordem <= ate; }) : todas;
+  var decididas = noAlcance.filter(function (r) { return vereditoDoH380_(r.veredito) !== 'Pendente'; });
+  var de = Number(e.deOrdem) || 0, motivo = '';
+  if (!de) {
+    var semC = decididas.filter(function (r) { var p = postDe(r); return p && !p.carimbo; });
+    if (semC.length) de = semC[0].ordem;
+    else motivo = props.length ? 'tudo-carimbado' : 'sem-ouvidoria';
+  }
+  var saida = { deOrdem: de || null, ateOrdem: ate || null, precisaDeOrdem: !de, motivo: motivo, linhas: [], pendentes: [], acimaDoTopico: acima, semCarimbo: [], fechada: false, total: 0, porAutor: [], provaRegistro: '' };
+  if (!de) return saida;
+  saida.pendentes = noAlcance.filter(function (r) { return r.ordem >= de && vereditoDoH380_(r.veredito) === 'Pendente'; }).map(function (r) { return r.ordem; });
+  decididas.filter(function (r) { return r.ordem >= de; }).forEach(function (r) {
+    var post = postDe(r), avisos = [], veredito = vereditoDoH380_(r.veredito), tipo = r.tipo;
+    if (post && post.tipo) {
+      if (r.tipo && r.tipo !== post.tipo) avisos.push('A lista de registros diz ' + r.tipo + ' e o post da Ouvidoria marca ' + post.tipo + '. Valeu o do post: confira.');
+      tipo = post.tipo;
+    } else if (post && !post.tipo && r.tipo) avisos.push('O post não tem o tipo marcado (ou tem mais de um). Usei o da lista de registros: ' + r.tipo + '.');
+    if (!tipo) avisos.push('Sem tipo: não contei os pontos. Veja o tipo no post da Ouvidoria.');
+    if (post && post.nick && r.nick && post.nick.toLowerCase() !== r.nick.toLowerCase()) avisos.push('O nick do post (' + post.nick + ') é diferente do nick na lista de registros (' + r.nick + ').');
+    if ((postsPor[r.ordem] || []).length > 1) avisos.push('Ordem repetida na Ouvidoria: confira qual post é o certo antes de carimbar.');
+    if (repetidas[r.ordem]) avisos.push('A ordem apareceu mais de uma vez na lista de registros; valeu a de data mais nova.');
+    if (post && post.carimbo && post.carimbo !== veredito) avisos.push('O post já tem o carimbo ' + post.carimbo + ' e a lista de registros diz ' + veredito + '.');
+    var aprovado = veredito !== 'Reprovado';
+    saida.linhas.push({
+      ordem: r.ordem, nick: r.nick || (post ? post.nick : ''), tema: r.tema, tipo: tipo, veredito: veredito, aprovado: aprovado,
+      pontos: !aprovado ? 0 : (tipo ? PONTOS_CONTRIBUICAO[tipo] : null), carimbo: CARIMBOS_VEREDITO[veredito],
+      situacao: !post ? 'naoLida' : (post.carimbo ? 'carimbado' : 'semCarimbo'), avisos: avisos
+    });
+  });
+  saida.semCarimbo = saida.linhas.filter(function (l) { return l.situacao === 'semCarimbo'; }).map(function (l) { return l.ordem; });
+  saida.fechada = saida.linhas.length > 0 && saida.linhas.every(function (l) { return l.situacao === 'carimbado'; });
+  var autores = {};
+  saida.linhas.forEach(function (l) {
+    if (!l.pontos) return;
+    saida.total += l.pontos;
+    var a = autores[l.nick] || (autores[l.nick] = { nick: l.nick, pontos: 0, ordens: [] });
+    a.pontos += l.pontos;
+    a.ordens.push({ ordem: l.ordem, tipo: l.tipo, pontos: l.pontos });
+  });
+  saida.porAutor = Object.keys(autores).map(function (k) { return autores[k]; }).sort(function (a, b) { return b.pontos - a.pontos || (a.nick.toLowerCase() < b.nick.toLowerCase() ? -1 : 1); });
+  saida.provaRegistro = provaDosVereditos_(saida.linhas);
+  return saida;
+}
+
+/** "a, b e c" */
+function listaEmTexto_(itens) {
+  var l = itens.map(String);
+  return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
+}
+
+/** A prova do Registro de Funções, no jeito das semanas de 22/11 e 29/11 (a pessoa confere antes de mandar). */
+function provaDosVereditos_(linhas) {
+  if (!linhas.length) return '';
+  var ordens = linhas.map(function (l) { return l.ordem; }), seguidas = ordens.length >= 3 && ordens.every(function (o, i) { return !i || o === ordens[i - 1] + 1; });
+  var quais = ordens.length === 1 ? 'da ordem ' + ordens[0] : 'das ordens ' + (seguidas ? ordens[0] + ' a ' + ordens[ordens.length - 1] : listaEmTexto_(ordens));
+  var aprov = linhas.filter(function (l) { return l.aprovado; }).map(function (l) { return l.ordem; });
+  var repr = linhas.filter(function (l) { return !l.aprovado; }).map(function (l) { return l.ordem; });
+  var partes = [];
+  if (aprov.length) partes.push(listaEmTexto_(aprov) + (aprov.length > 1 ? ' aprovadas' : ' aprovada'));
+  if (repr.length) partes.push(listaEmTexto_(repr) + (repr.length > 1 ? ' reprovadas' : ' reprovada'));
+  var pontos = linhas.filter(function (l) { return l.pontos; }).map(function (l) { return l.nick + ' +' + l.pontos + ' (' + l.ordem + ')'; });
+  return (ordens.length === 1 ? 'Veredito ' : 'Vereditos ') + quais + (ordens.length === 1 ? ' atualizado' : ' atualizados') + ' na Ouvidoria: ' + partes.join(', ') +
+    ' | Pontos no Ranking Interno: ' + (pontos.length ? listaEmTexto_(pontos) : 'nenhum') + ' ' + URL_RANKING_INTERNO;
+}
+
+// Prazo para implementar uma proposta aprovada: uma semana depois do veredito (spec da Documentação; revisável: a única nota
+// com prazo, de 22/11, tem o sábado seguinte, 6 dias).
+var PRAZO_IMPLEMENTACAO_DIAS = 7;
+
+function somaDias_(iso, dias) {
+  var d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().substring(0, 10);
+}
+
+/** O domingo da função de vereditos: o próprio dia, se for domingo, ou o mais recente antes dele (AAAA-MM-DD). */
+function domingoAnterior(iso) {
+  return somaDias_(iso, -new Date(iso + 'T12:00:00Z').getUTCDay());
+}
+
+/** As propostas aprovadas do lote (linhas de vereditosDaSemana) com o prazo de implementação: [{ ordem, nick, tipo, veredito, prazo }]. */
+function implementacaoDosProjetos(linhas, domingo) {
+  var prazo = somaDias_(domingo, PRAZO_IMPLEMENTACAO_DIAS);
+  return (linhas || []).filter(function (l) { return l.aprovado; }).map(function (l) {
+    return { ordem: l.ordem, nick: l.nick, tipo: l.tipo, veredito: l.veredito, prazo: prazo };
+  });
+}
+
+/** Quantas já foram feitas (ou avisadas à Liderança), quantas faltam e quantas passaram do prazo em `hoje`. marcas: { ordem: { feito } }. */
+function resumoDaImplementacao(itens, marcas, hoje) {
+  var feitas = 0, atrasadas = 0;
+  (itens || []).forEach(function (i) {
+    if ((marcas || {})[i.ordem] && marcas[i.ordem].feito) feitas++;
+    else if (hoje > i.prazo) atrasadas++;
+  });
+  return { total: (itens || []).length, feitas: feitas, faltam: (itens || []).length - feitas, atrasadas: atrasadas };
+}
+
+// Medalhas de projetos (Finanças, segunda): o membro com projeto aprovado leva 20 medalhas temporárias (Regimento, cap. IV, art. 7º,
+// documentação interna dos INS), postadas no RCCSystem (cap. II, art. 2º, IV). O artigo 7º diz "projeto"; o cap. II, art. 2º, IV diz
+// "proposta aprovada". Vale só o tipo Projeto, e "Aprovado com correção" conta (revisável: Finanças confirma). Para dar a
+// Sugestão e a Alteração/Correção também, acrescente os tipos aqui.
+var MEDALHAS_PROJETO = 20;
+var TIPOS_COM_MEDALHA_DE_PROJETO = ['Projeto'];
+
+/** Das linhas de vereditosDaSemana: { itens: [{ ordem, nick, tema, medalhas }], porAutor: [{ nick, medalhas }], total }. */
+function medalhasProjetos(linhas) {
+  var itens = (linhas || []).filter(function (l) { return l.aprovado && TIPOS_COM_MEDALHA_DE_PROJETO.indexOf(l.tipo) >= 0; })
+    .map(function (l) { return { ordem: l.ordem, nick: l.nick, tema: l.tema || '', medalhas: MEDALHAS_PROJETO }; });
+  var por = {}, total = 0;
+  itens.forEach(function (i) { por[i.nick] = (por[i.nick] || 0) + i.medalhas; total += i.medalhas; });
+  var porAutor = Object.keys(por).map(function (n) { return { nick: n, medalhas: por[n] }; })
+    .sort(function (a, b) { return b.medalhas - a.medalhas || (a.nick.toLowerCase() < b.nick.toLowerCase() ? -1 : 1); });
+  return { itens: itens, porAutor: porAutor, total: total };
+}
+/**
+ * Listagem.gs: as contas que leem a listagem dos INS e os requerimentos do t31847 (Atualização, Segurança e Finanças).
+ * Só funções puras (sem planilha, sem rede, sem fórum): quem lê o fórum e o servidor é a página e o Codigo.gs, e passam
+ * o texto e a listagem para cá. A página embute este arquivo depois do Consulta.gs, do qual usa dataDoPost_ e MESES_PT.
+ * Testes em testes/testa_listagem.js. Specs: docs/specs/2026-12-13-atualizacao-listagem-e-advertencias,
+ * 2026-12-13-seguranca-fiscalizacao e 2026-12-13-financas-saidas-e-medalhas.
+ *
+ * Fonte do modelo dos requerimentos: os posts reais do t31847 (formulário dos INS). Cada post começa por um
+ * cabeçalho (SAÍDA, PROMOÇÃO...) e traz campos "Rótulo: valor". O texto do post pode chegar sem quebra de linha.
+ */
+
+/* Quantas páginas do fim do t31847 a página lê. Ninguém definiu "até quantos dias para trás": revisável. */
+var PAGINAS_REQUERIMENTOS = 4;
+/* Regimento, cap. VII, art. 7º e parágrafo único: adaptação de 14 dias; saída antes de completar 30 dias é precoce. */
+var DIAS_ADAPTACAO = 14;
+var DIAS_SAIDA_PRECOCE = 30;
+var MEDALHAS_SAIDA_PRECOCE = -50;
+
+/* Grupos que o servidor lê além dos que dão papel (Acesso.gs): os cargos sem papel e as licenças. */
+var GRUPOS_DA_LISTAGEM = ['capacitadores', 'avaliadores', 'instrutores', 'licenseSpoiler'];
+var CARGO_DO_GRUPO_LISTAGEM = { lider: 'Líder', viceLideres: 'Vice-Líder', ministros: 'Ministro', estagiarios: 'Estagiário', capacitadores: 'Capacitador', avaliadores: 'Avaliador', instrutores: 'Instrutor' };
+
+/* Cabeçalho de cada tipo de post. Vale só no começo do post. */
+var CABECALHOS_REQ = [
+  ['entradaCia', /^ENTRADA NA COMPANHIA/i],
+  ['entrada', /^ENTRADA DE MEMBROS/i],
+  ['saida', /^SA[ÍI]DA/i],
+  ['expulsao', /^EXPULS[ÃA]O/i],
+  ['prolongamento', /^PROLONGAMENTO DE LICEN[ÇC]A/i],
+  ['licenca', /^LICEN[ÇC]A\s*\/\s*RESERVA/i],
+  ['retorno', /^RETORNO DE LICEN[ÇC]A/i],
+  ['promocao', /^PROMO[ÇC][ÃA]O/i],
+  ['rebaixamento', /^REBAIXAMENTO/i],
+  ['reintegracao', /^REINTEGRA[ÇC][ÃA]O/i],
+  ['migracao', /^MIGRA[ÇC][ÃA]O DE CORPO/i],
+  ['advertencia', /^ADVERT[ÊE]NCIA(\s+INTERNA)?/i],
+  ['observacao', /^OBSERVA[ÇC][ÃA]O/i],
+  ['capacitacao', /^CAPACITA[ÇC][ÃA]O/i],
+  ['fiscalizacao', /^FISCALIZA[ÇC][ÃA]O/i],
+  ['atualizacao', /^\[INS\]\s*Atualiza[çc][ãa]o realizada/i],
+  ['comentario', /^\S{1,40}\s+escreveu:/i]
+];
+var ROTULOS_REQ = /(Nickname|Cargo atual|Novo cargo|Cargo alcançado|Cargo|Permissão \(Companhia\)|Permissão|Motivo\(s\)|Motivo|Data|Período|Tipo|Subgrupos|Migrando para o|Capacitação|Obs):/g;
+/* Onde um post novo começa na página inteira em texto. Exige o "Nickname:" logo depois, para a palavra solta não valer. */
+var INICIO_POST_REQ = /ENTRADA NA COMPANHIA|ENTRADA DE MEMBROS|(?:SAÍDA|EXPULSÃO|PROLONGAMENTO DE LICENÇA|LICENÇA\/RESERVA|RETORNO DE LICENÇA|PROMOÇÃO|REBAIXAMENTO|REINTEGRAÇÃO|MIGRAÇÃO DE CORPO|CAPACITAÇÃO|Advertência Interna|Advertência|Observação)(?=\s*Nickname:)|FISCALIZAÇÃO(?=\s*\S)|\[INS\] Atualização realizada!|\S{1,40}\s+escreveu:/g;
+
+function nickChave_(n) { return String(n === undefined || n === null ? '' : n).replace(/^'/, '').trim().toLowerCase(); }
+function colapsa_(s) { return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim(); }
+
+/** Todas as datas do texto ("17/12/2026" ou "18 Dez 2026"), em AAAA-MM-DD, na ordem em que aparecem. */
+function datasDoTexto_(texto) {
+  var re = /(\d{1,2})\/(\d{1,2})\/(\d{4})|(\d{1,2})\s+(?:de\s+)?([A-Za-zçÇ]{3,})\.?\s+(?:de\s+)?(\d{4})/g, m, lista = [];
+  var t = String(texto || '');
+  while ((m = re.exec(t))) {
+    if (m[1]) lista.push(m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2));
+    else {
+      var mes = MESES_PT.indexOf(m[5].substring(0, 3).toLowerCase());
+      if (mes >= 0) lista.push(m[6] + '-' + ('0' + (mes + 1)).slice(-2) + '-' + ('0' + m[4]).slice(-2));
+    }
+  }
+  return lista;
+}
+
+/** "A / B / C" para ['A', 'B', 'C']. A barra só separa com espaço de um lado (nick não leva espaço). */
+function nicksDe_(valor) {
+  return String(valor || '').split(/\s\/|\/\s/).map(function (s) { return colapsa_(s); }).filter(function (s) { return s; });
+}
+
+/**
+ * Lê o texto de um post do t31847 e devolve { tipo, nicks, data, periodo, cargo, cargoAtual, novoCargo, motivo, obs, sigla }.
+ * tipo: entrada, saida, expulsao, licenca, prolongamento, retorno, promocao, rebaixamento, reintegracao, migracao,
+ * advertencia, observacao, capacitacao, fiscalizacao, atualizacao ("[INS] Atualização realizada!"), comentario (resposta
+ * com citação) ou ilegivel (fora do modelo ou sem nick; `texto` guarda o que veio). Nunca inventa campo.
+ */
+function leRequerimento(texto) {
+  var t = colapsa_(texto), tipo = '', cab = null, i;
+  for (i = 0; i < CABECALHOS_REQ.length && !cab; i++) { cab = t.match(CABECALHOS_REQ[i][1]); if (cab) tipo = CABECALHOS_REQ[i][0]; }
+  var r = { tipo: tipo, nicks: [], data: '', periodo: null, cargo: '', cargoAtual: '', novoCargo: '', motivo: '', obs: '' };
+  function ilegivel() { return { tipo: 'ilegivel', nicks: [], data: '', periodo: null, cargo: '', cargoAtual: '', novoCargo: '', motivo: '', obs: '', texto: t.substring(0, 300) }; }
+  if (!tipo) return ilegivel();
+  if (tipo === 'comentario') return r;
+  var resto = t.substring(cab[0].length);
+  if (tipo === 'atualizacao') { var s = t.match(/\[([^\]]+)\]/g); r.sigla = s && s[1] ? s[1].slice(1, -1) : ''; return r; }
+  if (tipo === 'fiscalizacao') return r;
+  if (tipo === 'entradaCia') {
+    var e = resto.match(/•\s*(.+?)\s+-\s+(\d{1,2}\s+\S+\s+\d{4})/);
+    if (!e) return ilegivel();
+    r.tipo = 'entrada'; r.nicks = nicksDe_(e[1]); r.data = datasDoTexto_(e[2])[0] || '';
+    return r.nicks.length ? r : ilegivel();
+  }
+  if (tipo === 'entrada') {
+    var o = resto.search(/Obs:/), lista = (o < 0 ? resto : resto.substring(0, o)).split('•');
+    r.nicks = lista.map(function (s) { return colapsa_(s); }).filter(function (s) { return s; });
+    if (o >= 0) r.obs = colapsa_(resto.substring(o + 4));
+    return r.nicks.length ? r : ilegivel();
+  }
+  var campos = {}, achados = [], m;
+  ROTULOS_REQ.lastIndex = 0;
+  while ((m = ROTULOS_REQ.exec(resto))) achados.push({ rotulo: m[1], de: m.index, ate: m.index + m[0].length });
+  achados.forEach(function (a, k) {
+    var fim = k + 1 < achados.length ? achados[k + 1].de : resto.length;
+    if (campos[a.rotulo] === undefined) campos[a.rotulo] = colapsa_(resto.substring(a.ate, fim));
+  });
+  r.nicks = nicksDe_(campos.Nickname);
+  r.cargo = campos.Cargo || '';
+  r.cargoAtual = campos['Cargo atual'] || '';
+  r.novoCargo = campos['Novo cargo'] || campos['Cargo alcançado'] || '';
+  r.motivo = campos['Motivo(s)'] || campos.Motivo || '';
+  r.obs = campos.Obs || '';
+  var d = datasDoTexto_(campos.Data);
+  if (d.length) r.data = d[0];
+  var p = datasDoTexto_(campos['Período']);
+  if (p.length) { r.periodo = { inicio: p[0], fim: p[1] || '' }; if (!r.data) r.data = p[0]; }
+  if (tipo === 'saida' && r.motivo.indexOf('☒') >= 0) r.motivo = colapsa_(r.motivo.split('☒')[0]);
+  return r.nicks.length ? r : ilegivel();
+}
+
+/** O texto de uma página do tópico (ou de várias) para a lista dos textos dos posts de requerimento, na ordem. */
+function postsDeRequerimentos(textoDaPagina) {
+  var t = String(textoDaPagina || ''), pontos = [], m;
+  INICIO_POST_REQ.lastIndex = 0;
+  while ((m = INICIO_POST_REQ.exec(t))) {
+    /* "fulano escreveu:ENTRADA DE MEMBROS..." é citação: o que vem depois do "escreveu:" não abre post novo. */
+    if (/escreveu:\s*$/i.test(t.substring(Math.max(0, m.index - 12), m.index))) continue;
+    pontos.push(m.index);
+  }
+  return pontos.map(function (de, k) { return t.substring(de, k + 1 < pontos.length ? pontos[k + 1] : t.length); });
+}
+
+/** Os posts do texto da página já lidos, sem repetir o mesmo texto duas vezes seguidas na mesma leitura. */
+function leRequerimentos(textoDaPagina) {
+  var vistos = {}, lista = [];
+  postsDeRequerimentos(textoDaPagina).forEach(function (p) {
+    var r = leRequerimento(p), k = colapsa_(p);
+    if (r.tipo !== 'atualizacao' && vistos[k]) return;
+    vistos[k] = true;
+    lista.push(r);
+  });
+  return lista;
+}
+
+/**
+ * O dia (AAAA-MM-DD) de fiscalização ou de função mais recente antes de hoje, pelos dias da semana (0 = domingo).
+ * Serve para o "desde quando" da Segurança e das Saídas precoces. '' se não houver dia.
+ */
+function diaAnterior(hojeIso, diasDaSemana) {
+  if (!diasDaSemana || !diasDaSemana.length) return '';
+  var d = new Date(hojeIso + 'T12:00:00Z');
+  for (var i = 0; i < 8; i++) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    if (diasDaSemana.indexOf(d.getUTCDay()) >= 0) return d.toISOString().substring(0, 10);
+  }
+  return '';
+}
+
+/** A leitura chegou até a data? Só se algum pedido com data é anterior a ela (senão pode faltar pedido mais antigo). */
+function leituraCobre(requerimentos, desdeIso) {
+  return (requerimentos || []).some(function (r) { return r.data && r.data < desdeIso; });
+}
+
+/**
+ * A listagem como a página h458 guarda (grupos lider, viceLideres, ministros, estagiarios, capacitadores, avaliadores,
+ * instrutores e licenseSpoiler) para { membros: [{ nick, cargo, entrada, promocao }], licencas: [nicks] }.
+ * Datas em AAAA-MM-DD (dateStart é a entrada, dateEnd a promoção). Vaga fica de fora; "(Reserva)" sai do nick da licença.
+ */
+function membrosDaListagem(listagem) {
+  var membros = [], licencas = [], l = listagem || {};
+  Object.keys(CARGO_DO_GRUPO_LISTAGEM).forEach(function (g) {
+    var lista = l[g], itens = Array.isArray(lista) ? lista : lista && typeof lista === 'object' ? Object.keys(lista).map(function (k) { return lista[k]; }) : [];
+    itens.forEach(function (m) {
+      if (!m || m.vacant || !colapsa_(m.name)) return;
+      membros.push({ nick: colapsa_(m.name), cargo: CARGO_DO_GRUPO_LISTAGEM[g], entrada: dataDoPost_(m.dateStart || m.date || ''), promocao: dataDoPost_(m.dateEnd || '') });
+    });
+  });
+  var spoiler = l.licenseSpoiler;
+  if (spoiler && typeof spoiler === 'object') {
+    Object.keys(spoiler).forEach(function (cargo) {
+      var itens = Array.isArray(spoiler[cargo]) ? spoiler[cargo] : Object.keys(spoiler[cargo] || {}).map(function (k) { return spoiler[cargo][k]; });
+      itens.forEach(function (x) {
+        var nick = colapsa_(String((x && (x.name || x.nick)) || '').replace(/\s*\(Reserva\)\s*$/i, ''));
+        if (nick && licencas.indexOf(nick) < 0) licencas.push(nick);
+      });
+    });
+  }
+  return { membros: membros, licencas: licencas };
+}
+
+function cargoChave_(c) { return String(c || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z]/g, '').toLowerCase(); }
+
+/* Qual "estado" o pedido muda: o mais novo de cada estado, por nick, é o que vale. */
+var ESTADO_DO_TIPO = { entrada: 'vinculo', saida: 'vinculo', expulsao: 'vinculo', reintegracao: 'vinculo', licenca: 'licenca', prolongamento: 'licenca', retorno: 'licenca', promocao: 'cargo', rebaixamento: 'cargo' };
+
+/** "2026-12-14" para 'par' ou 'ímpar' (dia par ou ímpar do mês, decisão de 13/12). */
+function paridadeDoDia(iso) { return Number(String(iso).substring(8, 10)) % 2 === 0 ? 'par' : 'ímpar'; }
+
+/**
+ * Cruza os requerimentos lidos (leRequerimentos, do mais antigo ao mais novo) com a listagem (membrosDaListagem).
+ * Devolve { falta, aplicado, semEfeito, superado, ilegivel, advertencias, ultimaAtualizacao }. Cada item de
+ * falta, aplicado, semEfeito e superado é { tipo, nick, motivo, data, depoisDaAtualizacao }.
+ * Aplicado: entrada e reintegração com o nick na listagem; saída e expulsão com o nick fora; licença e prolongamento com o
+ * nick no spoiler; retorno com o nick fora do spoiler; promoção e rebaixamento com o cargo igual ao "Novo cargo".
+ * Quem tem pedido mais novo do mesmo estado (vínculo, licença ou cargo) fica em `superado`.
+ */
+function cruzaRequerimentos(requerimentos, listagem, opcoes) {
+  var reqs = requerimentos || [], membros = {}, licencas = {}, hoje = (opcoes && opcoes.hoje) || '';
+  ((listagem && listagem.membros) || []).forEach(function (m) { if (!membros[nickChave_(m.nick)]) membros[nickChave_(m.nick)] = m; });
+  ((listagem && listagem.licencas) || []).forEach(function (n) { licencas[nickChave_(n)] = true; });
+  var ultima = -1, ultimoDe = {};
+  reqs.forEach(function (r, i) {
+    if (r.tipo === 'atualizacao') ultima = i;
+    var est = ESTADO_DO_TIPO[r.tipo];
+    if (est) r.nicks.forEach(function (n) { ultimoDe[est + '|' + nickChave_(n)] = i; });
+  });
+  var saida = { falta: [], aplicado: [], semEfeito: [], superado: [], ilegivel: [], advertencias: [], ultimaAtualizacao: null };
+  function item(r, nick, motivo, i) { return { tipo: r.tipo, nick: nick, motivo: motivo, data: r.data || '', depoisDaAtualizacao: i > ultima }; }
+  reqs.forEach(function (r, i) {
+    if (r.tipo === 'ilegivel') { saida.ilegivel.push({ tipo: 'ilegivel', nick: '', texto: r.texto || '', motivo: 'Fora do modelo dos requerimentos', data: '', depoisDaAtualizacao: i > ultima }); return; }
+    if (r.tipo === 'atualizacao') { saida.ultimaAtualizacao = { sigla: r.sigla || '', indice: i }; return; }
+    var est = ESTADO_DO_TIPO[r.tipo];
+    if (!est) {
+      var porQue = { capacitacao: 'Capacitação: não muda a listagem', fiscalizacao: 'Fiscalização: não muda a listagem', observacao: 'Observação: não muda a listagem (confira o quadro de observações)', advertencia: 'Advertência: vai no quadro de advertências, não na listagem', migracao: 'Migração de corpo: confira à mão', comentario: 'Resposta com citação' }[r.tipo] || 'Não muda a listagem';
+      if (!r.nicks.length) saida.semEfeito.push(item(r, '', porQue, i));
+      r.nicks.forEach(function (n) {
+        saida.semEfeito.push(item(r, n, porQue, i));
+        if (r.tipo === 'advertencia') saida.advertencias.push({ tipo: r.tipo, nick: n, motivo: r.motivo, periodo: r.periodo, data: r.data });
+      });
+      return;
+    }
+    r.nicks.forEach(function (n) {
+      var k = nickChave_(n), m = membros[k];
+      if (ultimoDe[est + '|' + k] !== i) { saida.superado.push(item(r, n, 'Há pedido mais novo para este nick', i)); return; }
+      var ok, motivo = '';
+      if (r.tipo === 'entrada' || r.tipo === 'reintegracao') { ok = !!m; if (!ok) motivo = 'Ainda não está na listagem'; }
+      else if (r.tipo === 'saida' || r.tipo === 'expulsao') { ok = !m; if (!ok) motivo = 'Pediu saída e ainda está na listagem (' + m.cargo + ')'; }
+      else if (r.tipo === 'licenca' || r.tipo === 'prolongamento') {
+        ok = !!licencas[k];
+        if (!ok && hoje && r.periodo && r.periodo.fim && r.periodo.fim < hoje) { saida.semEfeito.push(item(r, n, 'A licença já terminou (' + r.periodo.fim + ')', i)); return; }
+        if (!ok) motivo = 'Não está no quadro de licenças';
+      } else if (r.tipo === 'retorno') { ok = !licencas[k]; if (!ok) motivo = 'Ainda está no quadro de licenças'; }
+      else {
+        if (!m) { ok = false; motivo = 'Não está na listagem'; }
+        else { ok = cargoChave_(m.cargo) === cargoChave_(r.novoCargo); if (!ok) motivo = 'Está como ' + m.cargo + ', o pedido diz ' + (r.novoCargo || 'sem cargo'); }
+      }
+      (ok ? saida.aplicado : saida.falta).push(item(r, n, motivo, i));
+    });
+  });
+  return saida;
+}
+
+/**
+ * O que mudou na listagem desde uma data (AAAA-MM-DD), para a Segurança olhar primeiro na Ferramenta de Fiscalização.
+ * entrou: entrada (dateStart) a partir da data. mudouDeCargo: promoção (dateEnd) a partir da data. saiu: quem sai some
+ * da listagem, então vem dos pedidos de saída e expulsão (`saidas`, leRequerimentos), com a data a partir da pedida.
+ */
+function mudancasNaListagem(listagem, desde, saidas) {
+  var membros = (listagem && listagem.membros) || [];
+  function ordena(l, campo) { return l.sort(function (a, b) { return (a[campo] < b[campo] ? -1 : a[campo] > b[campo] ? 1 : 0) || (a.nick < b.nick ? -1 : a.nick > b.nick ? 1 : 0); }); }
+  var entrou = ordena(membros.filter(function (m) { return m.entrada && m.entrada >= desde; }).map(function (m) { return { nick: m.nick, cargo: m.cargo, entrada: m.entrada }; }), 'entrada');
+  var mudou = ordena(membros.filter(function (m) { return m.promocao && m.promocao >= desde; }).map(function (m) { return { nick: m.nick, cargo: m.cargo, promocao: m.promocao }; }), 'promocao');
+  var saiu = [];
+  (saidas || []).forEach(function (r) {
+    if ((r.tipo !== 'saida' && r.tipo !== 'expulsao') || !r.data || r.data < desde) return;
+    r.nicks.forEach(function (n) { saiu.push({ nick: n, tipo: r.tipo, cargo: r.cargo || '', data: r.data }); });
+  });
+  return { desde: desde, entrou: entrou, mudouDeCargo: mudou, saiu: ordena(saiu, 'data') };
+}
+
+function diasEntre_(deIso, ateIso) { return Math.round((new Date(ateIso + 'T12:00:00Z') - new Date(deIso + 'T12:00:00Z')) / 86400000); }
+
+/** Data de entrada que os próprios requerimentos trazem ("ENTRADA NA COMPANHIA • nick - 17 Jul 2026"), por nick em minúscula. */
+function entradasDosRequerimentos(requerimentos) {
+  var mapa = {};
+  (requerimentos || []).forEach(function (r) { if (r.tipo === 'entrada' && r.data) r.nicks.forEach(function (n) { mapa[nickChave_(n)] = r.data; }); });
+  return mapa;
+}
+
+/**
+ * Saídas precoces (Finanças, segunda e quinta): do 15º ao 29º dia entre a entrada e o pedido de saída são -50 medalhas
+ * efetivas (Regimento, cap. VII, art. 7º e parágrafo único). Até 14 dias é adaptação (nada); 30 ou mais não é precoce.
+ * saidas: pedidos lidos (leRequerimentos); entradas: { nick em minúscula: AAAA-MM-DD }; desde: só pedidos a partir dela.
+ * Devolve { precoces, adaptacao, longa, semEntrada, expulsoes }.
+ */
+function saidasPrecoces(saidas, entradas, desde) {
+  var res = { precoces: [], adaptacao: [], longa: [], semEntrada: [], expulsoes: [] }, ultima = {};
+  (saidas || []).forEach(function (r) {
+    if (!r.data && desde) return;
+    if (desde && r.data < desde) return;
+    r.nicks.forEach(function (n) {
+      var linha = { nick: n, cargo: r.cargo || '', saida: r.data };
+      if (r.tipo === 'expulsao') res.expulsoes.push(linha);
+      else if (r.tipo === 'saida') ultima[nickChave_(n)] = linha;
+    });
+  });
+  Object.keys(ultima).forEach(function (k) {
+    var x = ultima[k], ent = entradas && entradas[k];
+    if (!ent) { res.semEntrada.push(x); return; }
+    x.entrada = ent; x.dias = diasEntre_(ent, x.saida);
+    if (x.dias <= DIAS_ADAPTACAO) { x.motivo = 'Dentro da adaptação (até ' + DIAS_ADAPTACAO + ' dias): nada'; res.adaptacao.push(x); }
+    else if (x.dias < DIAS_SAIDA_PRECOCE) { x.medalhas = MEDALHAS_SAIDA_PRECOCE; res.precoces.push(x); }
+    else { x.motivo = DIAS_SAIDA_PRECOCE + ' dias ou mais de serviço: não é saída precoce'; res.longa.push(x); }
+  });
+  function ordena(l) { return l.sort(function (a, b) { return (a.saida < b.saida ? -1 : a.saida > b.saida ? 1 : 0) || (a.nick < b.nick ? -1 : a.nick > b.nick ? 1 : 0); }); }
+  ['precoces', 'adaptacao', 'longa', 'semEntrada', 'expulsoes'].forEach(function (g) { ordena(res[g]); });
+  return res;
+}
+
+/**
+ * O quadro de advertências (t38418) colado na tela: uma linha por advertência, o nick é o primeiro campo (separado por
+ * tabulação, ponto e vírgula ou " | "). Sem exemplo real do quadro, é a leitura mais simples; linha de cabeçalho sai.
+ */
+function leQuadro(texto) {
+  var lista = [];
+  String(texto || '').split(/\r?\n/).forEach(function (linha) {
+    var l = linha.trim();
+    if (!l) return;
+    var nick = l.split(/\t|\s\|\s|;/)[0].trim();
+    if (!nick || /^(nick|nickname|nome|militar)$/i.test(nick)) return;
+    lista.push({ nick: nick, linha: l });
+  });
+  return lista;
+}
+
+/** Quem do quadro está na listagem, quem não está, e as advertências do tópico (cruzaRequerimentos) que o quadro ainda não tem. */
+function cruzaQuadro(quadro, listagem, advertenciasDoTopico) {
+  var membros = {}, noQuadro = {}, vistos = {};
+  ((listagem && listagem.membros) || []).forEach(function (m) { membros[nickChave_(m.nick)] = m; });
+  var res = { naListagem: [], foraDaListagem: [], faltamNoQuadro: [] };
+  (quadro || []).forEach(function (q) {
+    noQuadro[nickChave_(q.nick)] = true;
+    var m = membros[nickChave_(q.nick)];
+    (m ? res.naListagem : res.foraDaListagem).push({ nick: q.nick, cargo: m ? m.cargo : '', linha: q.linha });
+  });
+  (advertenciasDoTopico || []).forEach(function (a) {
+    var k = nickChave_(a.nick);
+    if (noQuadro[k] || vistos[k]) return;
+    vistos[k] = true;
+    res.faltamNoQuadro.push(a);
+  });
+  return res;
+}
+  /* Ferramentas da Contabilidade: peças que as telas de função dividem (decidir caso, copiar, postar, lembrar).
+     A conta NÃO mora aqui: vem do script/Consulta.gs, que o junta_pagina.py embute antes deste arquivo
+     (consultaComDecisoes, confereContas, explicaExtras, destaquesParaDC, semanaTemDia). Aqui só tem tela e memória do navegador. */
+  ICONES.copiar = '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>';
+  ICONES.desfazer = '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>';
+  ICONES.certo = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
+  ICONES.externo = '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>';
+
+  var PREFIXO_LOCAL = 'central-ministerio:';
+  var memoriaLocal = {};
+
+  /* localStorage com reserva: se o navegador barrar (aba anônima, iframe), vale a memória da aba aberta. */
+  function leLocal(chave, padrao) {
+    var t = null;
+    if (memoriaLocal.hasOwnProperty(chave)) t = memoriaLocal[chave];
+    else { try { t = window.localStorage.getItem(PREFIXO_LOCAL + chave); } catch (e) { t = null; } }
+    if (t == null) return padrao;
+    try { return JSON.parse(t); } catch (e) { return padrao; }
+  }
+  function guardaLocal(chave, valor) {
+    var t = JSON.stringify(valor);
+    try { window.localStorage.setItem(PREFIXO_LOCAL + chave, t); delete memoriaLocal[chave]; } catch (e) { memoriaLocal[chave] = t; }
+  }
+
+  /* Decisões do ministro, uma gaveta por tipo e semana: { itens: { chave: { acao, nick? } }, banco? }. */
+  function leDecisoes(tipo, inicio) {
+    var d = leLocal('decisoes:' + tipo + ':' + inicio, null);
+    if (!d || typeof d !== 'object' || !d.itens || typeof d.itens !== 'object') d = { itens: {} };
+    return d;
+  }
+  function guardaDecisoes(tipo, inicio, d) { guardaLocal('decisoes:' + tipo + ':' + inicio, d); }
+
+  /* Aviso para leitor de tela: a tela refaz parte do conteúdo e o foco não conta o que mudou. */
+  var regiaoAtual = null;
+  function regiaoAnuncio(raiz) {
+    var r = el('div', 'b-so-leitor');
+    r.setAttribute('role', 'status');
+    r.setAttribute('aria-live', 'polite');
+    r.setAttribute('aria-atomic', 'true');
+    raiz.appendChild(r);
+    regiaoAtual = r;
+    return r;
+  }
+  function anuncia(texto) {
+    var r = regiaoAtual;
+    if (!r) return;
+    r.textContent = '';
+    setTimeout(function () { r.textContent = texto; }, 40);
+  }
+
+  function copiaVelha(texto) {
+    var t = el('textarea');
+    t.value = texto;
+    t.setAttribute('readonly', '');
+    t.setAttribute('aria-hidden', 'true');
+    t.style.position = 'fixed';
+    t.style.opacity = '0';
+    document.body.appendChild(t);
+    t.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(t);
+    return ok;
+  }
+  /* Devolve uma promessa com true se copiou. Chame dentro do clique (o navegador só deixa assim). */
+  function copiaTexto(texto) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(texto).then(function () { return true; }, function () { return copiaVelha(texto); });
+    }
+    return Promise.resolve(copiaVelha(texto));
+  }
+
+  /* Troca o ícone do botão por um tempo (Copiado ganha o certo) e volta sozinho. A classe b-feito dá o pulo curto. */
+  function trocaIcone(b, nome, ms, volta) {
+    var velho = b.querySelector('.b-ic');
+    if (!velho) return;
+    var novo = icone(nome);
+    b.replaceChild(novo, velho);
+    b.classList.remove('b-feito');
+    void b.offsetWidth;
+    b.classList.add('b-feito');
+    clearTimeout(b._volta);
+    b._volta = setTimeout(function () { var agora = b.querySelector('.b-ic'); if (agora) b.replaceChild(icone(volta), agora); b.classList.remove('b-feito'); }, ms);
+  }
+
+  function botaoComIcone(classe, nomeIcone, texto) {
+    var b = el('button', classe);
+    b.type = 'button';
+    if (nomeIcone) b.appendChild(icone(nomeIcone));
+    b.appendChild(el('span', null, texto));
+    return b;
+  }
+
+  /* Botão de copiar de verdade (<button>, 44 px). O nome acessível diz o que copia; "Copiado" também vai para o leitor de tela. */
+  function botaoCopiar(oQue, pegaTexto, textoBotao) {
+    var b = botaoComIcone('b-botao-sec b-copiar', 'copiar', textoBotao || 'Copiar');
+    var rot = b.lastChild, volta = null;
+    b.setAttribute('aria-label', 'Copiar ' + oQue);
+    b.addEventListener('click', function () {
+      copiaTexto(pegaTexto()).then(function (ok) {
+        rot.textContent = ok ? 'Copiado' : 'Não copiou';
+        trocaIcone(b, ok ? 'certo' : 'aviso', 2500, 'copiar');
+        anuncia(ok ? 'Copiado: ' + oQue + '.' : 'Não deu para copiar. Selecione o texto e use Ctrl+C.');
+        clearTimeout(volta);
+        volta = setTimeout(function () { rot.textContent = textoBotao || 'Copiar'; }, 2500);
+      });
+    });
+    return b;
+  }
+
+  /* Linha "rótulo, valor, copiar", como os campos do formulário do fórum. */
+  function linhaCopiar(rotulo, valor) {
+    var li = el('li', 'b-campo');
+    var txt = el('span', 'b-linha-texto');
+    txt.appendChild(el('span', 'b-linha-sub', rotulo));
+    txt.appendChild(el('span', 'b-campo-valor', valor));
+    li.appendChild(txt);
+    li.appendChild(botaoCopiar(rotulo.toLowerCase() + ': ' + valor, function () { return valor; }));
+    return li;
+  }
+
+  function numeros(pares) {
+    var ul = el('ul', 'b-totais');
+    pares.forEach(function (p) {
+      var li = el('li');
+      li.appendChild(el('span', 'b-rotulo', p[0]));
+      li.appendChild(el('span', 'b-num', String(p[1])));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  /* "Como fazer no fórum": os passos ficam fechados; a tela é a ferramenta, não o manual. */
+  function comoFazer(titulo, lista) {
+    var d = el('sl-details');
+    resumo(d, titulo || 'Como fazer no fórum', 'manual');
+    d.appendChild(passos(lista));
+    return d;
+  }
+
+  function faixaEstado(c) {
+    var d = el('div', 'b-estado');
+    d.appendChild(c.pendentes ? selo(c.pendentes + (c.pendentes === 1 ? ' caso para decidir' : ' casos para decidir'), 'obra') : selo('Tudo decidido', 'hoje'));
+    d.appendChild(c.conferencia.ok ? selo(c.conferencia.contas.length === 1 ? 'A conta bate' : c.conferencia.contas.length + ' contas batem', 'hoje') : selo('As contas não batem', 'erro'));
+    d.appendChild(c.aninhamento.ok ? selo('Tags certas', 'hoje') : selo('Tag com problema', 'erro'));
+    return d;
+  }
+
+  /* ---------- "Precisa de você": um cartão por caso, um clique decide ---------- */
+
+  var ROTULO_AULA = { CFSdAplicado: 'CFSd aplicado' };
+  var COMO_NICK = { maiuscula: 'só a maiúscula é diferente', digitacao: 'parece erro de digitação' };
+
+  function resumoAulas(aulas) {
+    return Object.keys(aulas).map(function (k) { return aulas[k] + ' ' + (ROTULO_AULA[k] || k); }).join(', ');
+  }
+  function datasBr(datas) { return datas.sort().map(function (d) { return dataBr(d).substring(0, 5); }).join(', '); }
+
+  function textoDecidido(i) {
+    var d = i.decisao;
+    if (i.tipo === 'licenca') return i.nick + ': licença conferida';
+    if (i.tipo === 'saida') return i.nick + ': saída conferida';
+    var nome = '"' + i.escrito + '"';
+    if (d.acao === 'dono') return nome + ' contou para ' + d.nick;
+    if (d.acao === 'dele') return nome + ' contou para ' + i.nick;
+    return nome + ' ficou de fora';
+  }
+
+  /* O que o leitor de tela ouve logo depois do clique. */
+  function fraseDecisao(i, d) {
+    if (d.acao === 'dono') return 'Contou para ' + d.nick + '.';
+    if (d.acao === 'dele') return 'Contou para ' + i.nick + '.';
+    if (d.acao === 'visto') return 'Conferido.';
+    return 'Ficou de fora.';
+  }
+  function fraseFalta(c) {
+    return c.pendentes ? 'Faltam ' + c.pendentes + (c.pendentes === 1 ? ' caso.' : ' casos.') : 'Tudo decidido.';
+  }
+
+  function sugestaoDe(i) {
+    if (i.tipo === 'ajuste') return { acao: 'dele' };
+    if (i.tipo === 'licenca' || i.tipo === 'saida') return { acao: 'visto' };
+    return null;
+  }
+
+  function botaoCaso(texto, contexto, primario, aoClicar) {
+    var b = botaoComIcone(primario ? 'b-botao b-botao-caso' : 'b-botao-sec', primario ? 'certo' : /^(Não|Deixar)/.test(texto) ? 'fora' : 'seta', texto);
+    b.type = 'button';
+    b.setAttribute('aria-label', texto + ': ' + contexto);
+    b.addEventListener('click', aoClicar);
+    return b;
+  }
+
+  var ICONE_CASO = { ajuste: 'pessoas', semdono: 'aviso', licenca: 'calendario', saida: 'seta' };
+
+  function cartaoCaso(i, membros, decide) {
+    var li = el('li', 'b-caso b-caso-' + i.tipo);
+    li.setAttribute('data-chave', i.chave);
+    var acoes = el('div', 'b-caso-acoes');
+    var titulo, texto;
+    if (i.tipo === 'ajuste') {
+      titulo = 'Nick "' + i.escrito + '"';
+      texto = 'Contou ' + resumoAulas(i.aulas) + ' (' + datasBr(i.datas) + '). A Central acha que é de ' + i.nick + ': ' + COMO_NICK[i.como] + '.';
+      acoes.appendChild(botaoCaso('É dele', i.escrito + ' conta para ' + i.nick, true, function () { decide(i, { acao: 'dele' }); }));
+      acoes.appendChild(botaoCaso('Não conta', i.escrito + ' fica de fora', false, function () { decide(i, { acao: 'nao' }); }));
+    } else if (i.tipo === 'semdono') {
+      titulo = 'Sem dono: "' + i.escrito + '"';
+      texto = resumoAulas(i.aulas) + ' (' + datasBr(i.datas) + '). Está fora da conta até você decidir.' +
+        (i.candidatos.length ? ' Pode ser de um destes: ' + i.candidatos.join(', ') + '.' : ' Nenhum nick parecido.');
+      i.candidatos.forEach(function (n) {
+        acoes.appendChild(botaoCaso('Contar para ' + n, i.escrito, true, function () { decide(i, { acao: 'dono', nick: n }); }));
+      });
+      if (!i.candidatos.length) {
+        var rot = el('label', 'b-caso-escolha');
+        rot.appendChild(el('span', null, 'Ou escolha o nick'));
+        var sel = el('select');
+        sel.appendChild(el('option', null, 'Escolha'));
+        sel.firstChild.value = '';
+        membros.slice().sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (n) {
+          var o = el('option', null, n);
+          o.value = n;
+          sel.appendChild(o);
+        });
+        rot.appendChild(sel);
+        acoes.appendChild(rot);
+        acoes.appendChild(botaoCaso('Contar para o escolhido', i.escrito, false, function () {
+          if (!sel.value) { anuncia('Escolha um nick primeiro.'); sel.focus(); return; }
+          decide(i, { acao: 'dono', nick: sel.value });
+        }));
+      }
+      acoes.appendChild(botaoCaso('Deixar fora', i.escrito, false, function () { decide(i, { acao: 'fora' }); }));
+    } else if (i.tipo === 'licenca') {
+      titulo = 'Licença: ' + i.nick;
+      texto = (i.entrou ? 'Entrou de licença' : 'Saiu de licença') + ' durante a semana. As aulas dadas contam; abaixo da meta vai para Casos especiais.';
+      acoes.appendChild(botaoCaso('Conferi', titulo, true, function () { decide(i, { acao: 'visto' }); }));
+    } else {
+      titulo = 'Saída: ' + i.nick;
+      texto = 'Saiu dos INS e fez ' + i.total + ' pontos (' + i.cfsd + ' CFSd, ' + i.cfc1 + ' CFC1, ' + i.cfc2 + ' CFC2). As aulas contam e ele vai para Casos especiais. Não recebe extra.';
+      acoes.appendChild(botaoCaso('Conferi', titulo, true, function () { decide(i, { acao: 'visto' }); }));
+    }
+    /* O ícone diz o tipo do caso antes de ler o texto: nick parecido, aula sem dono, licença ou saída. */
+    li.appendChild(icone(ICONE_CASO[i.tipo] || 'info', 'b-caso-ic'));
+    var corpo = el('div', 'b-caso-corpo');
+    corpo.appendChild(el('h3', 'b-caso-titulo', titulo));
+    corpo.appendChild(el('p', 'b-caso-texto', texto));
+    corpo.appendChild(acoes);
+    li.appendChild(corpo);
+    return li;
+  }
+
+  function chipDecidido(i, desfaz) {
+    var li = el('li', 'b-decidido');
+    li.setAttribute('data-chave', i.chave);
+    var t = el('span', 'b-decidido-texto');
+    t.appendChild(icone('certo', 'b-ok'));
+    t.appendChild(el('span', null, textoDecidido(i)));
+    li.appendChild(t);
+    var b = botaoComIcone('b-botao-sec b-desfazer', 'desfazer', 'Desfazer');
+    b.setAttribute('aria-label', 'Desfazer: ' + textoDecidido(i));
+    b.addEventListener('click', function () { desfaz(i); });
+    li.appendChild(b);
+    return li;
+  }
+
+  /* acoes: { decide(caso, decisao), desfaz(caso), aceitaTodas(lista) }. c vem de consultaComDecisoes. */
+  function blocoPrecisa(c, acoes) {
+    var pend = c.itens.filter(function (i) { return !i.decisao; }), feitos = c.itens.filter(function (i) { return i.decisao; });
+    var sec = el('section', 'b-cartao b-precisa');
+    sec.setAttribute('aria-labelledby', 'titulo-precisa');
+    var h = tituloSecao('Precisa de você (' + pend.length + ')', 'aviso');
+    h.id = 'titulo-precisa';
+    h.tabIndex = -1;
+    sec.appendChild(h);
+    if (!c.itens.length) {
+      sec.appendChild(el('p', 'b-vazio', 'Nenhum caso para decidir nesta semana.'));
+    } else if (!pend.length) {
+      var ok = el('p', 'b-ok b-linha-ok');
+      ok.appendChild(icone('certo'));
+      ok.appendChild(el('span', null, 'Nada pendente. Você decidiu todos os casos.'));
+      sec.appendChild(ok);
+    } else {
+      sec.appendChild(el('p', 'b-nota', 'A Central já somou o que dava. Estes casos precisam do seu sim ou do seu não, e mudam o total na hora.'));
+      var sugeridos = pend.filter(function (i) { return sugestaoDe(i); });
+      if (sugeridos.length > 1) {
+        var todos = botaoComIcone('b-botao b-aceita-todas', 'certo', 'Aceitar as sugestões da Central (' + sugeridos.length + ')');
+        todos.type = 'button';
+        todos.addEventListener('click', function () { acoes.aceitaTodas(sugeridos); });
+        sec.appendChild(todos);
+      }
+      var ul = el('ul', 'b-casos');
+      var nomes = c.entrada.membros.map(function (m) { return m.nick; });
+      pend.forEach(function (i) { ul.appendChild(cartaoCaso(i, nomes, acoes.decide)); });
+      sec.appendChild(ul);
+    }
+    if (feitos.length) {
+      sec.appendChild(el('h3', 'b-decididos-titulo', 'Já decidido (' + feitos.length + ')'));
+      var lu = el('ul', 'b-decididos');
+      feitos.forEach(function (i) { lu.appendChild(chipDecidido(i, acoes.desfaz)); });
+      sec.appendChild(lu);
+    }
+    return sec;
+  }
+
+  /* Foco depois de mexer: no chip (para desfazer) ou, ao desfazer, no primeiro botão do cartão que voltou. */
+  function focaCaso(raiz, chave, seletor) {
+    var achados = raiz.querySelectorAll('[data-chave]');
+    for (var k = 0; k < achados.length; k++) {
+      if (achados[k].getAttribute('data-chave') === chave) {
+        var alvo = achados[k].querySelector(seletor);
+        if (alvo) { alvo.focus(); return; }
+      }
+    }
+    var h = raiz.querySelector('#titulo-precisa');
+    if (h) h.focus();
+  }
+
+  /* ---------- conferência das contas ---------- */
+
+  function cartaoConferencia(c) {
+    var cf = c.conferencia, ul = el('ul', 'b-lista');
+    cf.contas.forEach(function (x) {
+      var li = el('li');
+      li.appendChild(el('span', x.ok ? 'b-ok' : 'b-erro', (x.ok ? 'Bate: ' : 'Não bate: ') + x.rotulo));
+      li.appendChild(el('span', 'b-pts', x.a + ' e ' + x.b));
+      ul.appendChild(li);
+    });
+    if (cf.ok) {
+      var d = el('sl-details');
+      resumo(d, 'Conferência das contas (' + cf.contas.length + (cf.contas.length === 1 ? ' bate)' : ' batem)'), 'calculadora');
+      d.appendChild(ul);
+      return d;
+    }
+    var s = el('section', 'b-cartao b-alerta');
+    s.appendChild(el('h2', 'b-erro', 'As contas não batem'));
+    s.appendChild(el('p', 'b-nota', 'Alguma coisa foi contada de um jeito em um lugar e de outro em outro. O botão de postar fica travado até bater.'));
+    s.appendChild(ul);
+    return s;
+  }
+
+  /* ---------- postar: copia o texto e abre o tópico; nunca posta sozinho ---------- */
+
+  var TOPICOS = { INS: 37489, AV: 37491, CAP: 37492 };
+  function urlTopico(tipo) { return 'https://www.policiarcc.com/post?t=' + TOPICOS[tipo] + '&mode=reply'; }
+
+  function cartaoPost(c) {
+    var tipo = c.tipo, sec = el('section', 'b-cartao b-post');
+    sec.appendChild(tituloSecao('Postar a consulta', 'enviar'));
+    var motivo = el('p', 'b-nota ' + (c.bloqueios.length ? 'b-erro' : 'b-ok'),
+      c.bloqueios.length ? c.bloqueios.join(' ') : 'Tudo certo. O botão copia o texto e abre o tópico. Você cola e envia.');
+    motivo.id = 'motivo-post';
+    sec.appendChild(motivo);
+    var acoes = el('div', 'b-post-acoes');
+    var principal = botaoComIcone('b-botao b-botao-grande', 'externo', 'Copiar e abrir o tópico');
+    principal.disabled = !c.podePostar;
+    principal.setAttribute('aria-describedby', 'motivo-post');
+    acoes.appendChild(principal);
+    acoes.appendChild(botaoCopiar('o texto do post', function () { return c.bbcode; }, 'Só copiar o texto'));
+    sec.appendChild(acoes);
+    var resposta = el('p', 'b-nota');
+    resposta.setAttribute('role', 'status');
+    sec.appendChild(resposta);
+    var area = el('textarea');
+    area.value = c.bbcode;
+    area.readOnly = true;
+    area.setAttribute('aria-label', 'BBCode do post');
+    sec.appendChild(area);
+    /* Reserva: só aparece quando o navegador barra a aba nova. */
+    var ir = botaoLink(urlTopico(tipo), 'Abrir o tópico', 'mensagem');
+    ir.hidden = true;
+    sec.appendChild(ir);
+    principal.addEventListener('click', function () {
+      if (principal.disabled) return;
+      var copiou = copiaTexto(c.bbcode);
+      var aba = window.open(urlTopico(tipo), '_blank');
+      if (aba) aba.opener = null;
+      if (!aba) ir.hidden = false;
+      copiou.then(function (ok) {
+        var frase;
+        if (!ok) { area.focus(); area.select(); frase = 'Não deu para copiar sozinho. O texto está selecionado: use Ctrl+C e cole no tópico.'; }
+        else frase = aba ? 'Texto copiado e tópico aberto. Cole com Ctrl+V na resposta e envie.' : 'Texto copiado. O navegador bloqueou a aba nova: use o link abaixo.';
+        resposta.textContent = frase;
+        resposta.className = 'b-nota ' + (ok ? 'b-ok' : 'b-erro');
+      });
+    });
+    return sec;
+  }
+  function lista(pessoas, classeHonra, detalhe) {
+    var ul = el('ul', 'b-lista');
+    pessoas.forEach(function (p, i) {
+      var li = el('li', classeHonra ? classeHonra + (i + 1) : '');
+      var nome = el('span', 'b-nick', p.nick);
+      var d = detalhe(p);
+      if (d) nome.appendChild(el('small', null, d));
+      li.appendChild(nome);
+      li.appendChild(el('span', 'b-pts', String(p.total)));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function cartao(titulo, pessoas, classeHonra, detalhe, recolhido) {
+    if (!pessoas.length) return null;
+    if (recolhido) {
+      var d = el('sl-details');
+      resumo(d, titulo + ' (' + pessoas.length + ')', 'pessoas');
+      d.appendChild(lista(pessoas, classeHonra, detalhe));
+      return d;
+    }
+    var c = el('section', 'b-cartao');
+    c.appendChild(tituloSecao(titulo + ' (' + pessoas.length + ')', 'lista'));
+    c.appendChild(lista(pessoas, classeHonra, detalhe));
+    return c;
+  }
+
+  var ROTULO_TOTAL = { cfsd: 'CFSd', cfc1: 'CFC1', cfc2: 'CFC2', cursos: 'Cursos', extras: 'Pontos extras', cdi: 'CDI', cfsdAplicado: 'CFSd aplicado' };
+
+  /* O total vem primeiro e maior: Cursos nos Instrutores; nos Avaliadores, a soma das ações (a mesma conta da conferência). */
+  function totais(t) {
+    var ul = el('ul', 'b-totais');
+    function item(rotulo, valor, geral) {
+      var li = el('li', geral ? 'b-total-geral' : null);
+      li.appendChild(el('span', 'b-rotulo', rotulo));
+      li.appendChild(el('span', 'b-num', String(valor)));
+      ul.appendChild(li);
+    }
+    var partes = Object.keys(t).filter(function (k) { return k !== 'cursos'; });
+    if (t.cursos !== undefined) item(ROTULO_TOTAL.cursos, t.cursos, true);
+    else item('Ações', partes.reduce(function (s, k) { return s + t[k]; }, 0), true);
+    partes.forEach(function (k) { item(ROTULO_TOTAL[k] || k, t[k]); });
+    return ul;
+  }
+
+  function detalheIns(p) {
+    if (p.motivo) return p.motivo + ': ' + p.cfsd + ' CFSd | ' + p.cfc1 + ' CFC1 | ' + p.cfc2 + ' CFC2';
+    return p.cfsd + ' CFSd | ' + p.cfc1 + ' CFC1 | ' + p.cfc2 + ' CFC2' + (p.extras ? ' | ' + p.extras + ' extras' : '');
+  }
+  function detalheAv(p) { return p.motivo || ''; }
+
+  function semana(res) { return el('p', 'b-semana', 'Semana de ' + dataBr(res.inicio) + ' a ' + dataBr(res.fim)); }
+
+  function passos(lista) {
+    var ol = el('ol', 'b-passos');
+    lista.forEach(function (t) { ol.appendChild(el('li', null, t)); });
+    return ol;
+  }
+
+  var PASSOS = [
+    { nome: 'Decidir', titulo: 'Decidir os casos' },
+    { nome: 'Conferir', titulo: 'Conferir os números' },
+    { nome: 'Postar', titulo: 'Postar no fórum' },
+    { nome: 'Registrar', titulo: 'Registrar a função' }
+  ];
+
+  /* Barra de passos no topo: cada passo é um botão (dá para voltar ou pular), o atual marcado e o feito com o certo. */
+  function barraPassos(atual, feito, vaiPara) {
+    var nav = el('nav', 'b-etapas');
+    nav.setAttribute('aria-label', 'Passos da consulta');
+    var ol = el('ol');
+    PASSOS.forEach(function (p, i) {
+      var li = el('li'), b = el('button', 'b-etapa' + (feito[i] ? ' b-etapa-feita' : ''));
+      b.type = 'button';
+      if (i === atual) b.setAttribute('aria-current', 'step');
+      var n = el('span', 'b-etapa-num');
+      if (feito[i]) n.appendChild(icone('certo')); else n.textContent = String(i + 1);
+      b.appendChild(n);
+      b.appendChild(el('span', 'b-etapa-nome', p.nome));
+      if (feito[i]) b.appendChild(el('span', 'b-so-leitor', ' (feito)'));
+      b.addEventListener('click', function () { if (i !== atual) vaiPara(i); });
+      li.appendChild(b);
+      ol.appendChild(li);
+    });
+    nav.appendChild(ol);
+    return nav;
+  }
+
+  /* Barra fixa embaixo: o que falta neste passo, Voltar e Próximo. Próximo nunca trava: só avisa o que ficou para trás. */
+  function barraProximo(atual, c, vaiPara) {
+    var d = el('div', 'b-etapa-barra');
+    var falta = atual === 0 ? (c.pendentes ? (c.pendentes === 1 ? 'Falta 1 caso para decidir' : 'Faltam ' + c.pendentes + ' casos para decidir') : 'Casos decididos')
+      : atual === 1 ? (c.conferencia.ok ? 'As contas batem' : 'As contas não batem: o post fica travado')
+      : atual === 2 ? (c.podePostar ? 'Pronto para postar' : 'O post está travado')
+      : 'Último passo';
+    d.appendChild(el('p', 'b-etapa-falta', falta));
+    if (atual > 0) {
+      var v = botaoComIcone('b-botao-sec', 'voltar', 'Voltar');
+      v.addEventListener('click', function () { vaiPara(atual - 1); });
+      d.appendChild(v);
+    }
+    if (atual < PASSOS.length - 1) {
+      var p = el('button', 'b-botao', 'Próximo: ' + PASSOS[atual + 1].nome);
+      p.type = 'button';
+      p.appendChild(icone('seta'));
+      p.addEventListener('click', function () { vaiPara(atual + 1); });
+      d.appendChild(p);
+    }
+    return d;
+  }
+
+  /* Consulta dos Instrutores ou dos Avaliadores: a Central faz a conta, o ministro decide os casos e posta.
+     A conta é a do script/Consulta.gs (consultaComDecisoes); aqui só se desenha e se guarda a decisão no navegador. */
+  function telaConsulta(raiz, tipo) {
+    var base = estado.dados[tipo], T = tipo.toUpperCase();
+    raiz.appendChild(semana(base.resultado));
+    if (!base.entrada) {
+      raiz.appendChild(vazio('aviso', 'O servidor ainda não mandou os registros', 'Publique a versão nova do script (Codigo.gs) e use Atualizar.'));
+      return;
+    }
+    var decisoes = leDecisoes(T, base.entrada.inicio);
+    regiaoAnuncio(raiz);
+    var corpo = el('div', 'b-ferramenta');
+    raiz.appendChild(corpo);
+    var det = tipo === 'ins' ? detalheIns : detalheAv;
+    /* Quatro passos (variação B, 13/12): decidir, conferir, postar, registrar. O passo fica guardado por semana. */
+    var chavePasso = 'passo:' + T + ':' + base.entrada.inicio;
+    var passo = Math.min(PASSOS.length - 1, Math.max(0, +leLocal(chavePasso, 0) || 0));
+
+    function vaiPara(n) {
+      passo = n;
+      guardaLocal(chavePasso, n);
+      desenha();
+      movimento(corpo);
+      var h = corpo.querySelector('#titulo-passo');
+      if (h) h.focus();
+      anuncia('Passo ' + (n + 1) + ' de ' + PASSOS.length + ': ' + PASSOS[n].titulo + '.');
+    }
+
+    function desenha() {
+      var c = consultaComDecisoes(T, base.entrada, decisoes), f = c.resultado.faixas, reg = registroDaSemana();
+      var feito = [!c.pendentes, c.conferencia.ok && c.aninhamento.ok, false, !!reg.g.feito.consulta];
+      corpo.textContent = '';
+      corpo.appendChild(barraPassos(passo, feito, vaiPara));
+      var intro = el('div', 'b-etapa-intro');
+      intro.appendChild(el('p', 'b-etapa-sobre', 'Passo ' + (passo + 1) + ' de ' + PASSOS.length));
+      var h = el('h2', 'b-etapa-titulo', PASSOS[passo].titulo);
+      h.id = 'titulo-passo';
+      h.tabIndex = -1;
+      intro.appendChild(h);
+      corpo.appendChild(intro);
+      if (passo === 0) {
+        corpo.appendChild(blocoPrecisa(c, acoes));
+      } else if (passo === 1) {
+        corpo.appendChild(faixaEstado(c));
+        corpo.appendChild(cartaoConferencia(c));
+        var tot = el('section', 'b-cartao');
+        tot.appendChild(tituloSecao('Totais da semana', 'calculadora'));
+        tot.appendChild(totais(c.resultado.totais));
+        if (tipo === 'ins') tot.appendChild(el('p', 'b-nota', 'Banco de pontos extras: ' + c.entrada.bancoExtras + '. Para mudar, abra Pontos extras aos negativos.'));
+        if (tipo === 'ins' && base.listagem) {
+          var lg = base.listagem;
+          tot.appendChild(el('p', 'b-nota', lg.lida
+            ? 'Saída e licença vieram da listagem dos INS de hoje.' + (lg.licencaSemData.length ? ' Licença sem data na listagem (conta a semana inteira): ' + lg.licencaSemData.join(', ') + '.' : '')
+            : 'A listagem dos INS não abriu. Licença e saída seguem a cópia da semana e o que você marcou.'));
+        }
+        corpo.appendChild(tot);
+        var cartoes = tipo === 'ins'
+          ? [cartao('Destaques', f.Destaques, 'b-honra-', det), cartao('Excelente', f.Excelente, '', det), cartao('Bom', f.Bom, '', det),
+             cartao('Positivo', f.Positivo, '', det), cartao('Negativo', f.Negativo, '', det), cartao('Casos especiais', f.Casos, '', det, true)]
+          : [cartao('Positivo', f.Positivo, '', det), cartao('Negativo', f.Negativo, '', det), cartao('Casos especiais', f.Casos, '', det, true)];
+        cartoes.forEach(function (x) { if (x) corpo.appendChild(x); });
+      } else if (passo === 2) {
+        corpo.appendChild(cartaoPost(c));
+        corpo.appendChild(comoFazer('Como postar no fórum', [
+          'Clique em "Copiar e abrir o tópico". O tópico abre numa aba nova.',
+          'Cole o texto (Ctrl+V) na resposta, confira a prévia do fórum e envie. A Central nunca posta sozinha.'
+        ]));
+      } else {
+        corpo.appendChild(cartaoRegistro('consulta', reg, { passo: true }));
+      }
+      corpo.appendChild(barraProximo(passo, c, vaiPara));
+      return c;
+    }
+    function guarda() { guardaDecisoes(T, base.entrada.inicio, decisoes); }
+    var acoes = {
+      decide: function (caso, d) {
+        decisoes.itens[caso.chave] = d;
+        guarda();
+        var c = desenha();
+        anuncia(fraseDecisao(caso, d) + ' ' + fraseFalta(c));
+        focaCaso(corpo, caso.chave, '.b-desfazer');
+      },
+      desfaz: function (caso) {
+        delete decisoes.itens[caso.chave];
+        guarda();
+        var c = desenha();
+        anuncia('Decisão desfeita. O caso voltou para "Precisa de você". ' + fraseFalta(c));
+        focaCaso(corpo, caso.chave, 'button, select');
+      },
+      aceitaTodas: function (lista) {
+        lista.forEach(function (caso) { decisoes.itens[caso.chave] = sugestaoDe(caso); });
+        guarda();
+        var c = desenha();
+        anuncia(lista.length + ' casos aceitos como a Central sugeriu. ' + fraseFalta(c));
+        var h = corpo.querySelector('#titulo-precisa');
+        if (h) h.focus();
+      }
+    };
+    desenha();
+  }
+
+  /* Pontos extras: o banco, quem recebeu e por quê, quem não recebeu e por quê. Usa as decisões da consulta dos Instrutores. */
+  function telaExtras(raiz) {
+    var base = estado.dados.ins;
+    raiz.appendChild(semana(base.resultado));
+    if (!base.entrada) {
+      raiz.appendChild(vazio('aviso', 'O servidor ainda não mandou os registros', 'Publique a versão nova do script (Codigo.gs) e use Atualizar.'));
+      return;
+    }
+    var inicio = base.entrada.inicio, decisoes = leDecisoes('INS', inicio);
+    raiz.appendChild(el('p', 'b-tese', 'A página distribui o banco. Você confere a fila e os motivos.'));
+    regiaoAnuncio(raiz);
+    var campo = el('section', 'b-cartao');
+    campo.appendChild(tituloSecao('Banco de pontos', 'moeda'));
+    var rotulo = el('label', 'b-campo-num');
+    rotulo.appendChild(el('span', null, 'Pontos no banco desta semana'));
+    var entrada = el('input');
+    entrada.type = 'number';
+    entrada.min = '0';
+    entrada.max = '99';
+    entrada.inputMode = 'numeric';
+    entrada.value = String(typeof decisoes.banco === 'number' ? decisoes.banco : base.entrada.bancoExtras || 0);
+    rotulo.appendChild(entrada);
+    campo.appendChild(rotulo);
+    var nota = el('p', 'b-nota');
+    campo.appendChild(nota);
+    var volta = botaoComIcone('b-botao-sec', 'desfazer', 'Voltar ao valor do servidor (' + (base.entrada.bancoExtras || 0) + ')');
+    volta.type = 'button';
+    campo.appendChild(volta);
+    if (base.banco && base.banco.linhas.length) {
+      campo.appendChild(el('h3', null, 'De onde vêm os ' + base.banco.calculado + ' pontos'));
+      var origem = el('ul', 'b-lista');
+      base.banco.linhas.forEach(function (l) {
+        var li = el('li'), quem = el('span', 'b-nick', l.nick);
+        quem.appendChild(el('small', null, l.aplicados + (l.aplicados === 1 ? ' CFSd aplicado. ' : ' CFSd aplicados. ') + l.motivo));
+        li.appendChild(quem);
+        li.appendChild(el('span', 'b-pts', l.gera ? '+' + l.banco : '0'));
+        origem.appendChild(li);
+      });
+      campo.appendChild(origem);
+    }
+    raiz.appendChild(campo);
+    var corpo = el('div', 'b-ferramenta');
+    raiz.appendChild(corpo);
+
+    function desenha() {
+      var c = consultaComDecisoes('INS', base.entrada, decisoes), ex = explicaExtras(c.resultado, c.entrada.bancoExtras);
+      var mudou = typeof decisoes.banco === 'number' && decisoes.banco !== (base.entrada.bancoExtras || 0);
+      volta.hidden = !mudou;
+      nota.textContent = mudou ? 'Valor seu, guardado neste navegador. O servidor mandou ' + (base.entrada.bancoExtras || 0) + '.' : 'Valor do servidor. O banco vem do CFSd aplicado por Avaliador+ (1 ponto fica com quem aplica, 2 vão ao banco).';
+      corpo.textContent = '';
+      if (c.pendentes) {
+        var aviso = el('p', 'b-nota');
+        aviso.appendChild(selo(c.pendentes + (c.pendentes === 1 ? ' caso' : ' casos') + ' sem decidir', 'obra'));
+        aviso.appendChild(document.createTextNode(' Os pontos podem mudar depois que você decidir na Consulta dos Instrutores.'));
+        corpo.appendChild(aviso);
+        corpo.appendChild(botaoLink('#contabilidade/consulta-ins', 'Abrir a Consulta dos Instrutores', 'lista'));
+      }
+      corpo.appendChild(numeros([['Banco', ex.banco], ['Distribuídos', ex.distribuidos], ['Sobraram', ex.sobrou]]));
+      var r = el('section', 'b-cartao');
+      r.appendChild(tituloSecao('Receberam (' + ex.receberam.length + ')', 'certo'));
+      if (ex.receberam.length) {
+        var ul = el('ul', 'b-lista');
+        ex.receberam.forEach(function (p) {
+          var li = el('li');
+          var nome = el('span', 'b-nick', p.nick);
+          nome.appendChild(el('small', null, p.motivo));
+          if (p.parcial) nome.appendChild(el('small', 'b-erro', p.parcial));
+          li.appendChild(nome);
+          li.appendChild(el('span', 'b-pts', '+' + p.extras));
+          ul.appendChild(li);
+        });
+        r.appendChild(ul);
+        r.appendChild(botaoCopiar('quem recebeu extra', function () {
+          return ex.receberam.map(function (p) { return p.nick + ': +' + p.extras + ' (de ' + p.pontos + ' para ' + p.total + ')'; }).join('\n');
+        }, 'Copiar quem recebeu'));
+      } else {
+        r.appendChild(el('p', 'b-vazio', 'Ninguém recebeu extra nesta semana.'));
+      }
+      corpo.appendChild(r);
+      var motivos = ex.naoReceberam.filter(function (p) { return p.acabouBanco; });
+      var outros = ex.naoReceberam.filter(function (p) { return !p.acabouBanco; });
+      if (motivos.length) {
+        var f = el('section', 'b-cartao');
+        f.appendChild(tituloSecao('Mereciam, mas o banco acabou (' + motivos.length + ')', 'aviso'));
+        f.appendChild(lista(motivos.map(function (p) { return { nick: p.nick, total: p.pontos, motivo: p.motivo }; }), '', function (p) { return p.motivo; }));
+        corpo.appendChild(f);
+      }
+      if (outros.length) {
+        var d = el('sl-details');
+        resumo(d, 'Não receberam, por outro motivo (' + outros.length + ')', 'fora');
+        d.appendChild(lista(outros.map(function (p) { return { nick: p.nick, total: p.pontos, motivo: p.motivo }; }), '', function (p) { return p.motivo; }));
+        corpo.appendChild(d);
+      }
+      corpo.appendChild(comoFazer('Regra e como fazer no fórum', [
+        'Só Instrutor ativo com 3 pontos ou mais e abaixo da meta (6) recebe, e até 3 por pessoa. Quem saiu não recebe.',
+        'A fila é: mais perto da meta primeiro, depois quem está há mais tempo na companhia. Ninguém passa da meta.',
+        'Confira o banco acima, copie quem recebeu e avise na consulta dos Instrutores (o texto do post já soma os extras).'
+      ]));
+      return ex;
+    }
+    function aplica() {
+      var n = Math.floor(Number(entrada.value));
+      if (entrada.value === '' || !(n >= 0)) { anuncia('Digite um número de 0 para cima.'); return; }
+      decisoes.banco = n;
+      guardaDecisoes('INS', inicio, decisoes);
+      var ex = desenha();
+      anuncia('Banco com ' + n + (n === 1 ? ' ponto' : ' pontos') + '. Distribuídos: ' + ex.distribuidos + '. Sobraram: ' + ex.sobrou + '.');
+    }
+    entrada.addEventListener('change', aplica);
+    volta.addEventListener('click', function () {
+      delete decisoes.banco;
+      guardaDecisoes('INS', inicio, decisoes);
+      entrada.value = String(base.entrada.bancoExtras || 0);
+      var ex = desenha();
+      anuncia('Banco de volta ao valor do servidor. Distribuídos: ' + ex.distribuidos + '. Sobraram: ' + ex.sobrou + '.');
+      entrada.focus();
+    });
+    desenha();
+  }
+
+  /* Destaques no DC: os campos do formulário da Central de Premiações prontos, com a conferência contra a consulta.
+     Empate no corte vira caso: o ministro escolhe quem entra; a escolha fica no navegador, por semana. */
+  function cartaoEmpate(emp, chave, refaz) {
+    var c = el('section', 'b-cartao' + (emp.decidido ? '' : ' b-precisa'));
+    c.appendChild(tituloSecao(emp.decidido ? 'Empate decidido' : 'Precisa de você: empate', 'balanca'));
+    var plural = emp.vagas === 1 ? '1 vaga' : emp.vagas + ' vagas';
+    c.appendChild(el('p', 'b-nota', emp.grupo.slice(0, -1).join(', ') + ' e ' + emp.grupo[emp.grupo.length - 1] + ' têm ' + emp.pontos + ' pontos para ' + plural + '. A Central não escolhe: confira a regra do setor e marque quem entra.'));
+    if (emp.decidido) {
+      var escolhidos = leLocal(chave, []);
+      c.appendChild(el('p', 'b-linha-ok', 'Entra' + (escolhidos.length > 1 ? 'm' : '') + ': ' + escolhidos.join(' e ') + '.'));
+      var troca = botaoComIcone('b-botao-sec', 'desfazer', 'Trocar a escolha');
+      troca.addEventListener('click', function () { guardaLocal(chave, null); refaz(); });
+      c.appendChild(troca);
+      return c;
+    }
+    var fs = el('fieldset', 'b-escolha-empate');
+    fs.appendChild(el('legend', 'b-so-leitor', 'Quem entra no formulário'));
+    var tipo = emp.vagas === 1 ? 'radio' : 'checkbox';
+    emp.grupo.forEach(function (n) {
+      var l = el('label', 'b-marcar');
+      var i = el('input');
+      i.type = tipo;
+      i.name = 'empate-dc';
+      i.value = n;
+      l.appendChild(i);
+      l.appendChild(el('span', null, n));
+      fs.appendChild(l);
+    });
+    c.appendChild(fs);
+    var ok = botaoComIcone('b-botao', 'certo', 'Confirmar quem entra');
+    var aviso = el('p', 'b-nota');
+    aviso.setAttribute('role', 'status');
+    ok.addEventListener('click', function () {
+      var marc = [].slice.call(fs.querySelectorAll('input:checked')).map(function (i) { return i.value; });
+      if (marc.length !== emp.vagas) { aviso.textContent = 'Marque ' + plural + '.'; aviso.className = 'b-nota b-erro'; return; }
+      guardaLocal(chave, marc);
+      refaz();
+    });
+    c.appendChild(ok);
+    c.appendChild(aviso);
+    return c;
+  }
+
+  function telaDestaques(raiz) {
+    var base = estado.dados.ins;
+    raiz.appendChild(semana(base.resultado));
+    if (!base.entrada) {
+      raiz.appendChild(vazio('aviso', 'O servidor ainda não mandou os registros', 'Publique a versão nova do script (Codigo.gs) e use Atualizar.'));
+      return;
+    }
+    var decisoes = leDecisoes('INS', base.entrada.inicio);
+    raiz.appendChild(el('p', 'b-tese', 'A página escolhe os dois nomes. Você confere e copia para o formulário.'));
+    var chaveEmpate = 'empate-dc:' + base.entrada.inicio;
+    var c = consultaComDecisoes('INS', base.entrada, decisoes), dc = destaquesParaDC(c.resultado, leLocal(chaveEmpate, null));
+    var antes = destaquesParaDC(base.resultado).nicks;
+    var estados = el('div', 'b-estado');
+    var igual = dc.nicks.join('|') === antes.join('|');
+    estados.appendChild(c.pendentes ? selo(c.pendentes + (c.pendentes === 1 ? ' caso sem decidir' : ' casos sem decidir'), 'obra') : selo('Consulta toda decidida', 'hoje'));
+    estados.appendChild(dc.empate && !dc.empate.decidido ? selo('Empate para decidir', 'obra') : selo(dc.empate ? 'Empate decidido por você' : 'Os 2 primeiros batem com a consulta', 'hoje'));
+    if (!igual) estados.appendChild(selo('Mudou com as suas decisões', 'obra'));
+    raiz.appendChild(estados);
+    if (c.pendentes) {
+      raiz.appendChild(el('p', 'b-nota', 'Os nomes podem mudar até você decidir os casos da Consulta dos Instrutores.'));
+      raiz.appendChild(botaoLink('#contabilidade/consulta-ins', 'Abrir a Consulta dos Instrutores', 'lista'));
+    }
+    if (!igual && antes.length === 2 && dc.nicks.length === 2) raiz.appendChild(el('p', 'b-nota', 'Antes das suas decisões eram ' + antes.join(' e ') + '. Agora são ' + dc.nicks.join(' e ') + '.'));
+    if (dc.empate) raiz.appendChild(cartaoEmpate(dc.empate, chaveEmpate, function () { navegar(); }));
+    if (dc.empate && !dc.empate.decidido) return;
+    if (dc.empateNoTopo) raiz.appendChild(el('p', 'b-nota', 'O 1º e o 2º têm os mesmos pontos (' + dc.totais[0] + '). Os dois entram; a ordem Nick 1 e Nick 2 saiu por nick.'));
+    regiaoAnuncio(raiz);
+
+    var s = { ini: dataBr(dc.inicio), fim: dataBr(dc.fim) };
+    var campos = [['Início da semana', s.ini], ['Fim da semana', s.fim]];
+    dc.nicks.forEach(function (n, i) { campos.push(['Nick ' + (i + 1), n]); });
+    var cart = el('section', 'b-cartao');
+    cart.appendChild(tituloSecao('Campos do formulário', 'lista'));
+    var ul = el('ul', 'b-linhas');
+    campos.forEach(function (x) { ul.appendChild(linhaCopiar(x[0], x[1])); });
+    cart.appendChild(ul);
+    var barra = el('div', 'b-post-acoes');
+    barra.appendChild(botaoCopiar('os campos do formulário', function () { return campos.map(function (x) { return x[0] + ': ' + x[1]; }).join('\n'); }, 'Copiar tudo'));
+    cart.appendChild(barra);
+    barra.appendChild(botaoLink(FORUM + 'h5-', 'Abrir a Central de Premiações', 'estrela'));
+    raiz.appendChild(cart);
+    raiz.appendChild(cartaoRegistro('destaques', registroDaSemana(), { passo: true }));
+    raiz.appendChild(comoFazer('Como fazer no fórum', [
+      'Abra a Central de Premiações e clique em Postar.',
+      'Tipo: Melhores da Semana das Companhias. Companhia: Instrutores.',
+      'Cole cada campo (ou use "Copiar tudo" e separe) e confira na aba da semana.'
+    ]));
+  }
+
+  /* Registro de Funções (t37295): uma resposta por função feita, com o link do post como prova. A lista de "Feito" fica no navegador. */
+  var REGISTRO = [
+    { id: 'consulta', nome: 'Consulta de Instrutores e Avaliadores', provas: [
+      { id: 'ins', rotulo: 'Post dos Instrutores', padrao: FORUM + 't37489-' }, { id: 'av', rotulo: 'Post dos Avaliadores', padrao: FORUM + 't37491-' }] },
+    { id: 'destaques', nome: 'Destaque da Semana no DC', provas: [{ id: 'dc', rotulo: 'Aba da semana no DC', padrao: '' }] },
+    { id: 'bots', nome: 'Atualização dos Bots', provas: [{ id: 'album', rotulo: 'Álbum com os prints dos bots', padrao: '' }] },
+    { id: 'capacitadores', nome: 'Consulta de Capacitadores', dias: [1, 16], provas: [{ id: 'cap', rotulo: 'Post dos Capacitadores', padrao: FORUM + 't37492-' }] }
+  ];
+
+  /* Estado do registro da semana, guardado no navegador: { feito: {função: bool}, provas: {função:prova: link} }. */
+  function registroDaSemana() {
+    var res = estado.dados.ins.resultado, chave = 'registro:' + res.inicio;
+    var g = leLocal(chave, null);
+    if (!g || typeof g !== 'object') g = {};
+    if (!g.feito) g.feito = {};
+    if (!g.provas) g.provas = {};
+    return { res: res, chave: chave, g: g, salva: function () { guardaLocal(chave, g); } };
+  }
+  function registroCai(f, res) { return !f.dias || semanaTemDia(res.inicio, res.fim, f.dias); }
+
+  var URL_REGISTRO = FORUM + 't37295-';
+
+  /* Cartão de uma função no Registro de Funções (t37295): a prova pronta, copiar e abrir o formulário, marcar Feito.
+     O mesmo cartão aparece na aba Registro e no fim da tela de cada função, como o passo depois de postar. */
+  function cartaoRegistro(idFuncao, reg, opcoes) {
+    var op = opcoes || {}, f = REGISTRO.filter(function (x) { return x.id === idFuncao; })[0], g = reg.g;
+    var c = el('section', 'b-cartao b-registro' + (op.passo ? ' b-passo' : ''));
+    c.setAttribute('data-registro', f.id);
+    var cab = el('div', 'b-registro-cab');
+    var tit = tituloSecao(op.passo ? 'Registrar a função' : f.nome, 'registro');
+    cab.appendChild(tit);
+    if (!registroCai(f, reg.res)) {
+      c.appendChild(cab);
+      c.appendChild(el('p', 'b-nota', 'Só nos dias 01 e 16. Não cai na semana de ' + dataBr(reg.res.inicio) + ' a ' + dataBr(reg.res.fim) + '.'));
+      return c;
+    }
+    var marca = el('label', 'b-marcar b-marcar-feito');
+    var caixa = el('input');
+    caixa.type = 'checkbox';
+    caixa.checked = !!g.feito[f.id];
+    marca.appendChild(caixa);
+    marca.appendChild(el('span', null, 'Feito'));
+    cab.appendChild(marca);
+    c.appendChild(cab);
+    if (op.passo) c.appendChild(el('p', 'b-nota', 'Depois de postar, mande a prova no Registro de Funções: ' + f.nome + '.'));
+    var campos = [];
+    f.provas.forEach(function (p) {
+      var rot = el('label', 'b-campo-texto');
+      rot.appendChild(el('span', 'b-linha-sub', p.rotulo));
+      var inp = el('input');
+      inp.type = 'text';
+      var k = f.id + ':' + p.id;
+      inp.value = g.provas[k] != null ? g.provas[k] : p.padrao;
+      inp.placeholder = p.padrao ? '' : 'Cole o link aqui';
+      inp.setAttribute('autocomplete', 'off');
+      inp.addEventListener('change', function () { g.provas[k] = inp.value.trim(); reg.salva(); });
+      rot.appendChild(inp);
+      c.appendChild(rot);
+      campos.push(inp);
+    });
+    if (f.provas.some(function (p) { return p.padrao; })) c.appendChild(el('p', 'b-nota', 'O endereço vem do tópico. Depois de postar, clique na data do seu post, copie o endereço e troque aqui.'));
+    function provaTexto() { return campos.map(function (i) { return i.value.trim(); }).filter(Boolean).join('\n'); }
+    var acoes = el('div', 'b-post-acoes');
+    var abre = botaoComIcone('b-botao', 'externo', 'Copiar e abrir o Registro');
+    var resposta = el('p', 'b-nota');
+    resposta.setAttribute('role', 'status');
+    abre.addEventListener('click', function () {
+      var copiou = copiaTexto(provaTexto());
+      var aba = window.open(URL_REGISTRO, '_blank');
+      if (aba) aba.opener = null;
+      copiou.then(function (ok) {
+        resposta.textContent = ok ? (aba ? 'Prova copiada e tópico do Registro aberto. Clique no primeiro AQUI (postar a conclusão), escolha "' + f.nome + '", cole a prova e envie. Depois marque Feito.' : 'Prova copiada. O navegador bloqueou a aba nova: abra o Registro de Funções no fórum.') : 'Não deu para copiar sozinho: use "Copiar a prova".';
+        resposta.className = 'b-nota ' + (ok ? 'b-ok' : 'b-erro');
+      });
+    });
+    acoes.appendChild(abre);
+    acoes.appendChild(botaoCopiar('o nome da função ' + f.nome, function () { return f.nome; }, 'Copiar a função'));
+    acoes.appendChild(botaoCopiar('a prova de ' + f.nome, provaTexto, 'Copiar a prova'));
+    c.appendChild(acoes);
+    c.appendChild(resposta);
+    function pinta() { c.classList.toggle('b-feito', !!g.feito[f.id]); }
+    caixa.addEventListener('change', function () {
+      g.feito[f.id] = caixa.checked;
+      reg.salva();
+      pinta();
+      if (op.aoMudar) op.aoMudar();
+      anuncia(f.nome + (caixa.checked ? ' marcada como feita.' : ' desmarcada.'));
+    });
+    pinta();
+    return c;
+  }
+
+  /* Registro de Funções (t37295): uma resposta por função feita, com o link do post como prova. A lista de "Feito" fica no navegador. */
+  function telaRegistro(raiz) {
+    var reg = registroDaSemana(), res = reg.res;
+    var daSemana = REGISTRO.filter(function (f) { return registroCai(f, res); });
+    raiz.appendChild(semana(res));
+    raiz.appendChild(el('p', 'b-tese', 'A página já traz a prova pronta. Você manda e marca o que fez.'));
+    regiaoAnuncio(raiz);
+    var topo = el('div', 'b-estado');
+    var resumo = el('span', 'b-resumo-registro');
+    topo.appendChild(resumo);
+    raiz.appendChild(topo);
+    function atualizaResumo() {
+      var n = daSemana.filter(function (f) { return !reg.g.feito[f.id]; }).length;
+      resumo.textContent = '';
+      resumo.appendChild(n ? selo('Falta ' + n + ' de ' + daSemana.length, 'obra') : selo('Tudo feito nesta semana', 'hoje'));
+    }
+    REGISTRO.forEach(function (f) { raiz.appendChild(cartaoRegistro(f.id, reg, { aoMudar: atualizaResumo })); });
+    atualizaResumo();
+    raiz.appendChild(comoFazer('Como fazer no fórum', [
+      'Em cada cartão, "Copiar e abrir o Registro" copia os links e abre o tópico do Registro de Funções.',
+      'No tópico, clique no primeiro AQUI (postar a conclusão). Escolha a função, cole a prova e envie. Espere "Sua resposta foi registrada".',
+      'Volte e marque "Feito". O mesmo cartão aparece no fim da tela de cada função.'
+    ]));
+  }
+
+  var TELAS = { ins: function (r) { telaConsulta(r, 'ins'); }, av: function (r) { telaConsulta(r, 'av'); }, extras: telaExtras, destaques: telaDestaques, bots: telaBots, registro: telaRegistro };
+  /* ---------- RH e Finanças: telas que leem a mesma consulta da Contabilidade (spec funcoes-dos-ministerios) ----------
+     A conta mora no script/Consulta.gs (medalhasDaSemana, rankingDaSemana, medalhasLideranca, fiscalizacaoNegativos).
+     A Central só lista: quem posta, manda MP e preenche o formulário é a pessoa escalada. */
+
+  /* As duas consultas com as decisões deste navegador. Em outro navegador os casos aparecem como pendentes. */
+  function consultasDecididas() {
+    var r = {};
+    ['ins', 'av'].forEach(function (t) {
+      var b = estado.dados[t], T = t.toUpperCase();
+      r[t] = b.entrada ? consultaComDecisoes(T, b.entrada, leDecisoes(T, b.entrada.inicio)) : { resultado: b.resultado, pendentes: 0 };
+    });
+    return r;
+  }
+
+  function avisoPendentes(raiz, c) {
+    var n = c.ins.pendentes + c.av.pendentes;
+    if (!n) return;
+    raiz.appendChild(el('p', 'b-nota b-erro', 'A consulta tem ' + n + (n === 1 ? ' caso' : ' casos') + ' sem decisão neste navegador. ' +
+      'Quem decide é a Contabilidade: confira os nomes com o post da consulta antes de enviar.'));
+  }
+
+  function sinal(n) { return (n > 0 ? '+' : '') + n; }
+
+  /* Finanças, terça: nick e medalhas efetivas, um grupo por valor, para o Cofre de Medalhas. */
+  function telaMedalhas(raiz) {
+    var c = consultasDecididas(), lista = medalhasDaSemana(c.ins.resultado, c.av.resultado);
+    raiz.appendChild(semana(c.ins.resultado));
+    raiz.appendChild(el('p', 'b-tese', 'As medalhas saem da consulta da semana. Você confere com o post e posta no Cofre.'));
+    avisoPendentes(raiz, c);
+    var pos = 0, neg = 0;
+    lista.forEach(function (x) { if (x.medalhas > 0) pos += x.medalhas; else neg += x.medalhas; });
+    raiz.appendChild(numeros([['Pessoas', lista.length], ['Positivas', sinal(pos)], ['Negativas', neg]]));
+    regiaoAnuncio(raiz);
+    var grupos = [], porChave = {};
+    lista.forEach(function (x) {
+      var k = x.cargo + ':' + x.medalhas;
+      if (!porChave[k]) { porChave[k] = { cargo: x.cargo, medalhas: x.medalhas, itens: [] }; grupos.push(porChave[k]); }
+      porChave[k].itens.push(x);
+    });
+    grupos.sort(function (a, b) { return (a.cargo === b.cargo ? 0 : a.cargo === 'Instrutor' ? -1 : 1) || b.medalhas - a.medalhas; });
+    if (!grupos.length) raiz.appendChild(vazio('info', 'Ninguém recebe medalha nesta semana', 'A consulta não tem positivo nem negativo.'));
+    grupos.forEach(function (g) {
+      var s = el('section', 'b-cartao');
+      var cab = el('div', 'b-registro-cab');
+      cab.appendChild(tituloSecao((g.cargo === 'Instrutor' ? 'Instrutores' : 'Avaliadores') + ' · ' + sinal(g.medalhas), 'pessoas'));
+      cab.appendChild(selo(g.itens.length + (g.itens.length === 1 ? ' pessoa' : ' pessoas'), g.medalhas > 0 ? 'hoje' : 'erro'));
+      s.appendChild(cab);
+      var ul = el('ul', 'b-lista');
+      g.itens.forEach(function (x) {
+        var li = el('li');
+        li.appendChild(el('span', null, x.nick));
+        li.appendChild(el('span', 'b-pts', x.faixa + ', ' + x.total + (x.total === 1 ? ' ponto' : ' pontos')));
+        ul.appendChild(li);
+      });
+      s.appendChild(ul);
+      var barra = el('div', 'b-post-acoes');
+      barra.appendChild(botaoCopiar('os nicks com ' + sinal(g.medalhas), function () { return g.itens.map(function (x) { return x.nick; }).join('\n'); }, 'Copiar os nicks'));
+      s.appendChild(barra);
+      raiz.appendChild(s);
+    });
+    if (lista.length) {
+      var tudo = el('div', 'b-post-acoes');
+      tudo.appendChild(botaoCopiar('a lista com nick e medalhas', function () { return lista.map(function (x) { return x.nick + '\t' + sinal(x.medalhas); }).join('\n'); }, 'Copiar tudo (nick e medalhas)'));
+      raiz.appendChild(tudo);
+    }
+    raiz.appendChild(el('p', 'b-nota', 'Casos especiais (licença, entrada ou promoção recente, saída) não recebem. Prazo: terça às 23h59; atraso dá 50 medalhas negativas a quem está escalado.'));
+    raiz.appendChild(comoFazer('Como fazer no fórum', [
+      'Confira a lista com os posts de desempenho da semana (Instrutores e Avaliadores).',
+      'Abra o Cofre de Medalhas dos Instrutores, na Auditoria Fiscal (link no manual das Finanças).',
+      'Poste cada grupo com o valor do título: Instrutores +15, +10, +5 e -10; Avaliadores +15 e -15.'
+    ]));
+  }
+
+  /* Finanças, terça: Ministros e Estagiários escalados no mês recebem +15 pela meta; quem não cumpriu leva -15.
+     O ministro só marca quem não cumpriu; a lista e o valor saem prontos (Regimento, cap. IV, arts. 2º e 3º). */
+  function telaMedalhasMinisterio(raiz) {
+    var equipe = (estado.dados.equipe && estado.dados.equipe.ministerio) || [];
+    raiz.appendChild(el('p', 'b-tese', 'Quem está escalado no mês recebe 15 medalhas efetivas pela meta da semana. Marque só quem não cumpriu: vira -15.'));
+    regiaoAnuncio(raiz);
+    if (!equipe.length) { raiz.appendChild(vazio('info', 'Ninguém escalado', 'A escala do mês não trouxe Ministro nem Estagiário.')); return; }
+    var marcados = {};
+    var cartao = el('section', 'b-cartao'), ul = el('ul', 'b-linhas'), resumo = el('p', 'b-nota');
+    function lista() { return medalhasMinisterio(equipe, Object.keys(marcados).filter(function (n) { return marcados[n]; })); }
+    function atualiza() {
+      var l = lista(), pos = l.filter(function (x) { return x.medalhas > 0; }).length;
+      resumo.textContent = pos + (pos === 1 ? ' pessoa com +15' : ' pessoas com +15') + ', ' + (l.length - pos) + ' com -15.';
+    }
+    equipe.forEach(function (p) {
+      var li = el('li', 'b-campo'), rot = el('label', 'b-marcar'), cx = el('input');
+      cx.type = 'checkbox';
+      cx.addEventListener('change', function () { marcados[p.nick] = cx.checked; atualiza(); });
+      var txt = el('span', 'b-linha-texto');
+      txt.appendChild(el('span', 'b-nick', p.nick));
+      txt.appendChild(el('span', 'b-linha-sub', p.cargo + ' · ' + p.ministerios.map(function (id) { var m = ministerio(id); return m ? m.nome : id; }).join(', ')));
+      rot.appendChild(cx);
+      rot.appendChild(txt);
+      li.appendChild(rot);
+      ul.appendChild(li);
+    });
+    cartao.appendChild(tituloSecao('Escala do mês', 'calendario'));
+    cartao.appendChild(ul);
+    cartao.appendChild(resumo);
+    atualiza();
+    var barra = el('div', 'b-post-acoes');
+    barra.appendChild(botaoCopiar('a lista com nick e medalhas', function () { return lista().map(function (x) { return x.nick + '\t' + sinal(x.medalhas); }).join('\n'); }, 'Copiar tudo (nick e medalha)'));
+    [15, -15].forEach(function (v) {
+      barra.appendChild(botaoCopiar('os nicks com ' + sinal(v), function () { return lista().filter(function (x) { return x.medalhas === v; }).map(function (x) { return x.nick; }).join('\n'); }, 'Copiar os nicks ' + sinal(v)));
+    });
+    cartao.appendChild(barra);
+    raiz.appendChild(cartao);
+    raiz.appendChild(el('p', 'b-nota', 'A meta do Ministro e do Estagiário é mensal e administrativa: quem confere se foi cumprida é você, com o que o manual pede. Prazo: terça às 23h59.'));
+  }
+
+  /* Com a equipe do servidor: um campo de licença por Líder e Vice-Líder, medalhas já calculadas, lista pronta para o Cofre. */
+  function telaLiderancaPorPessoa(raiz, membros, diasMes, nomeMes) {
+    var cartao = el('section', 'b-cartao'), ul = el('ul', 'b-lista'), licencas = {};
+    cartao.appendChild(tituloSecao('Mês de referência: ' + nomeMes + ' (' + diasMes + ' dias)', 'calendario'));
+    function medalhas(m) { return medalhasLideranca(licencas[m.nick] || 0, diasMes); }
+    membros.forEach(function (m) {
+      var li = el('li', 'b-campo'), rot = el('label', 'b-campo-num'), campo = el('input'), saida = el('span', 'b-pts');
+      rot.appendChild(el('span', 'b-nick', m.nick + ' (' + m.cargo + ') · dias de licença'));
+      campo.type = 'number'; campo.min = '0'; campo.max = String(diasMes); campo.inputMode = 'numeric'; campo.value = '0';
+      function conta() { licencas[m.nick] = campo.value; var r = medalhas(m); saida.textContent = r.medalhas + ' medalhas' + (r.ativos === diasMes ? '' : ' (65 × ' + r.ativos + ' ÷ ' + diasMes + ' = ' + String(r.exato).replace('.', ',') + ')'); }
+      campo.addEventListener('input', conta);
+      conta();
+      rot.appendChild(campo);
+      li.appendChild(rot);
+      li.appendChild(saida);
+      ul.appendChild(li);
+    });
+    cartao.appendChild(ul);
+    cartao.appendChild(el('p', 'b-nota', 'Arredondado para o inteiro mais perto (decisão de 08/12). Informe só os dias de licença; o resto é a regra de 3.'));
+    var barra = el('div', 'b-post-acoes');
+    barra.appendChild(botaoCopiar('a lista com nick e medalhas', function () { return membros.map(function (m) { return m.nick + '\t' + medalhas(m).medalhas; }).join('\n'); }, 'Copiar tudo (nick e medalha)'));
+    cartao.appendChild(barra);
+    raiz.appendChild(cartao);
+    regiaoAnuncio(raiz);
+    raiz.appendChild(el('p', 'b-nota', 'Subgrupos: na planilha de controle, aba Total, ninguém passa de 30 medalhas temporárias somando os grupos internos. Prazo da liderança: dia 03 às 23h59.'));
+  }
+
+  /* Finanças, dia 02: 65 medalhas por mês para cada membro da liderança; com licença, regra de 3. */
+  function telaLideranca(raiz) {
+    var hoje = agoraRef(), ref = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1, 12);
+    var diasMes = new Date(ref.getFullYear(), ref.getMonth() + 1, 0, 12).getDate();
+    var nomeMes = ref.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    raiz.appendChild(el('p', 'b-tese', 'Cada membro da liderança recebe 65 medalhas efetivas por mês. Quem tirou licença recebe pelos dias ativos.'));
+    var membros = (estado.dados && estado.dados.equipe && estado.dados.equipe.lideranca) || [];
+    if (membros.length) { telaLiderancaPorPessoa(raiz, membros, diasMes, nomeMes); return; }
+    var f = el('form', 'b-cartao');
+    f.noValidate = true;
+    f.appendChild(tituloSecao('Mês de referência: ' + nomeMes + ' (' + diasMes + ' dias)', 'calendario'));
+    var rot = el('label', 'b-campo-texto');
+    rot.appendChild(el('span', null, 'Dias de licença no mês'));
+    var entrada = el('input');
+    entrada.type = 'number';
+    entrada.min = '0';
+    entrada.max = String(diasMes);
+    entrada.inputMode = 'numeric';
+    entrada.value = '0';
+    rot.appendChild(entrada);
+    f.appendChild(rot);
+    var saida = el('p', 'b-campo-valor');
+    saida.setAttribute('role', 'status');
+    saida.id = 'lideranca-conta';
+    entrada.setAttribute('aria-describedby', 'lideranca-conta');
+    f.appendChild(saida);
+    var nota = el('p', 'b-nota');
+    f.appendChild(nota);
+    function conta() {
+      var r = medalhasLideranca(entrada.value, diasMes);
+      saida.textContent = r.medalhas + ' medalhas efetivas';
+      nota.textContent = r.ativos === diasMes ? 'Sem licença: as 65 inteiras.' :
+        '65 × ' + r.ativos + ' dias ativos ÷ ' + diasMes + ' = ' + String(r.exato).replace('.', ',') + ', arredondado para ' + r.medalhas + '. O manual não diz como arredondar: confira com a liderança se der fração.';
+    }
+    entrada.addEventListener('input', conta);
+    f.addEventListener('submit', function (e) { e.preventDefault(); });
+    conta();
+    raiz.appendChild(f);
+    regiaoAnuncio(raiz);
+    var barra = el('div', 'b-post-acoes');
+    barra.appendChild(botaoCopiar('o número de medalhas', function () { return String(medalhasLideranca(entrada.value, diasMes).medalhas); }, 'Copiar o número'));
+    raiz.appendChild(barra);
+    raiz.appendChild(el('p', 'b-nota', 'Subgrupos: na planilha de controle, aba Total, ninguém passa de 30 medalhas temporárias somando os grupos internos. Prazo da liderança: dia 03 às 23h59.'));
+  }
+
+  /* RH, segunda: uma linha por nick e categoria, na ordem do formulário, com a marca de enviado deste navegador. */
+  function telaRanking(raiz) {
+    var c = consultasDecididas(), linhas = rankingDaSemana(c.ins.resultado, c.av.resultado);
+    var chave = 'ranking:' + c.ins.resultado.inicio, feitos = leLocal(chave, {}) || {};
+    raiz.appendChild(semana(c.ins.resultado));
+    raiz.appendChild(el('p', 'b-tese', 'O formulário aceita um nick por vez. Copie o nick, envie e marque a linha.'));
+    avisoPendentes(raiz, c);
+    var placar = el('p', 'b-nota');
+    placar.setAttribute('role', 'status');
+    raiz.appendChild(placar);
+    function atualiza() {
+      var n = linhas.filter(function (l) { return feitos[l.categoria + ':' + l.nick]; }).length;
+      placar.textContent = n + ' de ' + linhas.length + ' enviados.';
+    }
+    regiaoAnuncio(raiz);
+    var porCat = {}, ordem = [];
+    linhas.forEach(function (l) { if (!porCat[l.categoria]) { porCat[l.categoria] = []; ordem.push(l.categoria); } porCat[l.categoria].push(l); });
+    if (!linhas.length) raiz.appendChild(vazio('info', 'Nada para enviar nesta semana', 'A consulta não tem positivo nem negativo.'));
+    ordem.forEach(function (cat) {
+      var s = el('section', 'b-cartao');
+      s.appendChild(tituloSecao(cat, 'estrela'));
+      s.appendChild(el('p', 'b-nota', porCat[cat][0].modalidade));
+      var ul = el('ul', 'b-linhas');
+      porCat[cat].forEach(function (l) {
+        var k = l.categoria + ':' + l.nick, li = el('li', 'b-campo');
+        var marca = el('label', 'b-marcar'), caixa = el('input');
+        caixa.type = 'checkbox';
+        caixa.checked = !!feitos[k];
+        marca.appendChild(caixa);
+        marca.appendChild(el('span', 'b-nick', l.nick));
+        caixa.addEventListener('change', function () {
+          if (caixa.checked) feitos[k] = true; else delete feitos[k];
+          guardaLocal(chave, feitos);
+          atualiza();
+        });
+        li.appendChild(marca);
+        li.appendChild(botaoCopiar('o nick ' + l.nick, function () { return l.nick; }));
+        ul.appendChild(li);
+      });
+      s.appendChild(ul);
+      raiz.appendChild(s);
+    });
+    atualiza();
+    raiz.appendChild(el('p', 'b-nota', 'Fora desta lista: Meta de Capacitador e Capacitador destaque (saem da consulta dos Capacitadores) e Promoção na companhia (pelos promovidos do domingo). Prazo: até segunda.'));
+  }
+
+  /* Posts de desempenho do fórum (t37489 e t37491): a última página e a anterior, lidas como texto. Só GET. */
+  var TOPICO_DESEMPENHO = { INS: 37489, AV: 37491 };
+  function textoDoHtml(html) { var d = new DOMParser().parseFromString(html, 'text/html'); return { doc: d, texto: d.body ? d.body.textContent : '' }; }
+  function lerPagina(caminho) {
+    return fetch(caminho, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+  }
+  function lerDesempenho(tipo) {
+    var t = TOPICO_DESEMPENHO[tipo], prefixo = '/t' + t;
+    return lerPagina(prefixo + '-').then(function (html) {
+      var p = textoDoHtml(html), maior = 0;
+      [].slice.call(p.doc.querySelectorAll('a[href*="' + prefixo + 'p"]')).forEach(function (a) {
+        var m = (a.getAttribute('href') || '').match(new RegExp(prefixo + 'p(\\d+)'));
+        if (m && +m[1] > maior) maior = +m[1];
+      });
+      var pedidos = [maior ? lerPagina(prefixo + 'p' + maior + '-') : Promise.resolve(html)];
+      if (maior) pedidos.push(maior - 10 > 0 ? lerPagina(prefixo + 'p' + (maior - 10) + '-') : Promise.resolve(html));
+      return Promise.all(pedidos);
+    }).then(function (paginas) {
+      var vistos = {}, posts = [];
+      paginas.forEach(function (h) { postsDeDesempenho(textoDoHtml(h).texto).forEach(function (x) { if (!vistos[x.inicio]) { vistos[x.inicio] = true; posts.push(x); } }); });
+      return posts;
+    });
+  }
+
+  /* RH, terça: negativos da semana e quem repete nos 30 dias, com o que o manual manda fazer. */
+  function telaNegativos(raiz) {
+    var c = consultasDecididas(), res = { INS: c.ins.resultado, AV: c.av.resultado };
+    raiz.appendChild(semana(res.INS));
+    raiz.appendChild(el('p', 'b-tese', 'Os negativos da semana e quem já ficou negativo nas quatro semanas antes, lidos nos posts de desempenho.'));
+    avisoPendentes(raiz, c);
+    var lugar = el('div');
+    lugar.appendChild(el('p', 'b-vazio', 'Lendo os posts de desempenho no fórum.'));
+    raiz.appendChild(lugar);
+    var exemplo = estado.dados.exemplo && estado.dados.postsDesempenho;
+    var leitura = exemplo ? Promise.resolve([estado.dados.postsDesempenho.INS || [], estado.dados.postsDesempenho.AV || []])
+      : Promise.all([lerDesempenho('INS'), lerDesempenho('AV')]);
+    leitura.then(function (p) { mostra(p[0], p[1], ''); }, function () { mostra([], [], 'Não deu para ler os posts de desempenho do fórum. A reincidência fica sem conferir: use a busca (F3) nos posts.'); });
+
+    function mostra(postsIns, postsAv, erro) {
+      lugar.textContent = '';
+      var f = fiscalizacaoNegativos(res.INS, res.AV, postsIns, postsAv), reinc = f.pessoas.filter(function (x) { return x.reincidente; }).length;
+      lugar.appendChild(numeros([['Negativos', f.pessoas.length], ['Reincidentes', reinc], ['Primeira vez', f.pessoas.length - reinc]]));
+      if (erro) lugar.appendChild(el('p', 'b-nota b-erro', erro));
+      else {
+        var faltam = f.faltam.INS.map(function (d) { return 'Instrutores ' + dataBr(d).substring(0, 5); }).concat(f.faltam.AV.map(function (d) { return 'Avaliadores ' + dataBr(d).substring(0, 5); }));
+        lugar.appendChild(el('p', 'b-nota' + (faltam.length ? ' b-erro' : ''), faltam.length
+          ? 'Não achei o post destas semanas: ' + faltam.join(', ') + '. Confira essas pela busca (F3) antes de punir.'
+          : 'As quatro semanas anteriores foram lidas nos dois tópicos.'));
+      }
+      if (!f.pessoas.length) { lugar.appendChild(vazio('info', 'Ninguém negativo nesta semana', 'Nada para fiscalizar.')); return; }
+      var ul = el('ul', 'b-negativos');
+      f.pessoas.forEach(function (x) {
+        var li = el('li', 'b-cartao');
+        var cab = el('div', 'b-registro-cab');
+        cab.appendChild(tituloSecao(x.nick, 'pessoa'));
+        cab.appendChild(selo(x.reincidente ? 'Reincidente' : 'Primeira vez', x.reincidente ? 'erro' : 'obra'));
+        li.appendChild(cab);
+        li.appendChild(el('p', 'b-nota', x.cargo + ', ' + x.total + (x.total === 1 ? ' ponto' : ' pontos') +
+          (x.antes.length ? '. Negativo também na semana de ' + x.antes.map(function (d) { return dataBr(d).substring(0, 5); }).join(', ') : '')));
+        li.appendChild(el('p', null, x.acao));
+        li.appendChild(botaoCopiar('o nick ' + x.nick, function () { return x.nick; }, 'Copiar o nick'));
+        ul.appendChild(li);
+      });
+      lugar.appendChild(ul);
+      lugar.appendChild(el('p', 'b-nota', 'A punição vai nos Requerimentos e a MP sai em até 24 horas depois do requerimento. Modelos na Central de Notificações.'));
+    }
+  }
+
+  /* Exportar a semana (tarefa 8 de ministerios, decisão 8 de 13/12): o CSV da lista da semana do ministério, para Ministro e
+     liderança. Só junta o que as telas já mostram, com as decisões deste navegador; baixa ou copia, não grava nada. */
+  function baixaCsv(arquivo, texto) {
+    var url = URL.createObjectURL(new Blob(['\uFEFF' + texto], { type: 'text/csv;charset=utf-8' }));
+    var a = el('a');
+    a.href = url;
+    a.download = arquivo;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function blocoExportar(m) {
+    var u = estado.usuario;
+    if (!u || (u.papel !== 'lideranca' && u.papel !== 'ministro') || !estado.dados || !estado.dados.ins || !estado.dados.av) return null;
+    var c, csv;
+    try { c = consultasDecididas(); csv = csvDaSemana(m.id, c.ins.resultado, c.av.resultado); } catch (e) { return null; }
+    if (!csv) return null;
+    var s = el('section', 'b-cartao');
+    s.appendChild(tituloSecao('Exportar a semana', 'baixar'));
+    s.appendChild(el('p', 'b-nota', 'A lista da semana em CSV (' + csv.linhas + ' linhas), pronta para colar no formulário ou no Cofre. Só leitura: a Central não grava nada.'));
+    avisoPendentes(s, c);
+    var barra = el('div', 'b-post-acoes');
+    var baixar = botaoComIcone('b-botao', 'baixar', 'Baixar o CSV');
+    baixar.setAttribute('aria-label', 'Baixar o CSV da semana de ' + m.nome);
+    baixar.addEventListener('click', function () { baixaCsv(csv.arquivo, csv.csv); anuncia('CSV baixado: ' + csv.arquivo + '.'); });
+    barra.appendChild(baixar);
+    barra.appendChild(botaoCopiar('o CSV da semana', function () { return csv.csv; }, 'Copiar o CSV'));
+    s.appendChild(barra);
+    return s;
+  }
+
+  TELAS.medalhas = telaMedalhas;
+  TELAS.lideranca = telaLideranca;
+  TELAS['medalhas-min'] = telaMedalhasMinisterio;
+  TELAS.ranking = telaRanking;
+  TELAS.negativos = telaNegativos;
+  /* ---------- Contabilidade, dias 01 e 16: consulta quinzenal dos Capacitadores (spec 2026-12-13-consulta-capacitadores) ----------
+     A conta mora no script/Consulta.gs (consultaCapComDecisoes). A tela usa os mesmos 4 passos da consulta dos INS:
+     conferir os casos, conferir os números, postar e registrar. As decisões ficam neste navegador, por quinzena. */
+
+  /* A consulta da quinzena com as decisões guardadas neste navegador (a tela de Bots usa para o bot do corredor). */
+  function consultaCapSalva() {
+    var base = estado.dados && estado.dados.cap;
+    if (!base || base.erro || !base.entrada) return null;
+    return consultaCapComDecisoes(base.entrada, leDecisoes('CAP', base.entrada.inicio));
+  }
+
+  function quinzena(res) { return el('p', 'b-semana', 'Quinzena de ' + dataBr(res.inicio) + ' a ' + dataBr(res.fim)); }
+
+  function detalheCap(p) {
+    var t = p.capacitacoes + (p.capacitacoes === 1 ? ' capacitação' : ' capacitações') + ' | ' + p.cfsd + ' CFSd';
+    if (p.cfsdAulas > p.cfsd) t += ' (' + p.cfsdAulas + ' aula' + (p.cfsdAulas === 1 ? '' : 's') + ' de CFSd não contam: abaixo do mínimo)';
+    if (p.motivo) t = p.motivo + ': ' + t;
+    if (p.licenca) t += ' | licença desde ' + dataBr(p.licenca.inicio).substring(0, 5);
+    if (p.reincidencia) t += ' | 2ª falha em 45 dias';
+    return t;
+  }
+
+  /* A meta usada fica sempre à vista: vem da aba Regras, nunca de número fixo. */
+  function cartaoRegras(rg) {
+    var c = el('section', 'b-cartao');
+    c.appendChild(tituloSecao('Regras usadas', 'manual'));
+    c.appendChild(numeros([['Meta (capacitações)', rg.meta], ['CFSd conta a partir de', rg.cfsdMinimo], ['Medalhas da meta', rg.medalhas]]));
+    c.appendChild(el('p', 'b-nota', 'Lidas da aba Regras da planilha dos Capacitadores. Para mudar a meta, quem tem acesso muda a célula lá; a Central só lê.'));
+    c.appendChild(el('p', 'b-nota', 'A licença vem da listagem de hoje, que pode não guardar a licença que já terminou. Quem voltou antes da consulta pode aparecer como negativo: confira.'));
+    return c;
+  }
+
+  var TITULO_CASO_CAP = {
+    ajuste: function (i) { return '"' + i.escrito + '" virou ' + i.nick; },
+    atencao: function (i) { return i.nick + ', ' + dataBr(i.data).substring(0, 5) + ': vale ' + i.unidades; },
+    semdono: function (i) { return '"' + i.escrito + '" não é Capacitador'; },
+    tipo: function (i) { return i.escrito + ', ' + dataBr(i.data).substring(0, 5) + ': "' + i.capacitacao + '"'; },
+    sobra: function (i) { return i.nick + ', ' + dataBr(i.data).substring(0, 5) + ': ' + i.unidades + ' fora da meta'; },
+    promocao: function (i) { return i.nick + ': promoção em risco'; },
+    reincidencia: function (i) { return i.nick + ': 2ª falha em 45 dias'; },
+    semregistro: function (i) { return i.nick + ': promovido sem registro'; }
+  };
+  function textoCasoCap(i) {
+    if (i.tipo === 'ajuste') return 'O nick escrito não bate com a listagem, mas ' + (i.como === 'maiuscula' ? 'só a maiúscula muda' : 'parece erro de digitação') + '. A Central contou para ' + i.nick + '.';
+    if (i.tipo === 'semdono') return 'Fica fora da conta dos Capacitadores, mas entra no total da quinzena (' + i.unidades + ').' + (i.candidatos && i.candidatos.length ? ' Parecido com: ' + i.candidatos.join(', ') + '.' : '');
+    if (i.tipo === 'tipo') return 'Só existem a capacitação básica e a avançada. Este registro fica fora da conta e do total.';
+    return i.texto;
+  }
+  var ROTULO_ACAO_CAP = { visto: 'Conferi', dele: 'Conta para ele', nao: 'Não conta' };
+
+  function blocoCasosCap(c, decide, desfaz) {
+    var pend = c.itens.filter(function (i) { return !i.decisao; }), feitos = c.itens.filter(function (i) { return i.decisao; });
+    var sec = el('section', 'b-cartao b-precisa');
+    var h = tituloSecao('Precisa de você (' + pend.length + ')', 'aviso');
+    h.id = 'titulo-precisa';
+    h.tabIndex = -1;
+    sec.appendChild(h);
+    if (!c.itens.length) sec.appendChild(el('p', 'b-vazio', 'Nenhum caso para conferir nesta quinzena.'));
+    else if (!pend.length) {
+      var ok = el('p', 'b-ok b-linha-ok');
+      ok.appendChild(icone('certo'));
+      ok.appendChild(el('span', null, 'Nada pendente. Você conferiu todos os casos.'));
+      sec.appendChild(ok);
+    } else {
+      sec.appendChild(el('p', 'b-nota', 'A Central já fez a conta. Estes casos ela mostra para você conferir antes do post.'));
+      var ul = el('ul', 'b-casos');
+      pend.forEach(function (i) {
+        var li = el('li', 'b-caso b-caso-' + (i.tipo === 'promocao' || i.tipo === 'sobra' || i.tipo === 'semdono' ? 'semdono' : i.tipo === 'ajuste' ? 'ajuste' : 'info'));
+        li.setAttribute('data-chave', i.chave);
+        li.appendChild(icone(i.tipo === 'ajuste' ? 'pessoas' : i.tipo === 'atencao' || i.tipo === 'tipo' ? 'info' : 'aviso', 'b-caso-ic'));
+        var corpo = el('div', 'b-caso-corpo'), titulo = TITULO_CASO_CAP[i.tipo](i);
+        corpo.appendChild(el('h3', 'b-caso-titulo', titulo));
+        corpo.appendChild(el('p', 'b-caso-texto', textoCasoCap(i)));
+        var acoes = el('div', 'b-caso-acoes');
+        i.acoes.forEach(function (a, k) { acoes.appendChild(botaoCaso(ROTULO_ACAO_CAP[a], titulo, !k, function () { decide(i, a); })); });
+        corpo.appendChild(acoes);
+        li.appendChild(corpo);
+        ul.appendChild(li);
+      });
+      sec.appendChild(ul);
+    }
+    if (feitos.length) {
+      sec.appendChild(el('h3', 'b-decididos-titulo', 'Já conferido (' + feitos.length + ')'));
+      var ul2 = el('ul', 'b-decididos');
+      feitos.forEach(function (i) {
+        var li = el('li', 'b-decidido');
+        li.appendChild(el('span', 'b-decidido-texto', TITULO_CASO_CAP[i.tipo](i) + ': ' + ROTULO_ACAO_CAP[i.decisao.acao].toLowerCase()));
+        var b = botaoComIcone('b-botao-sec b-desfazer', 'desfazer', 'Desfazer');
+        b.addEventListener('click', function () { desfaz(i); });
+        li.appendChild(b);
+        ul2.appendChild(li);
+      });
+      sec.appendChild(ul2);
+    }
+    return sec;
+  }
+
+  /* Prejudicado na meta (cap. VI, art. 1º, II): não há dado para isso, o ministro marca. Só os negativos aparecem. */
+  function cartaoPrejudicados(c, marca) {
+    var negs = c.resultado.faixas.Negativo.concat(c.resultado.faixas.Casos.filter(function (p) { return p.motivo === 'Prejudicado na meta'; }));
+    if (!negs.length) return null;
+    var sec = el('section', 'b-cartao');
+    sec.appendChild(tituloSecao('Algum negativo foi prejudicado?', 'info'));
+    sec.appendChild(el('p', 'b-nota', 'O Regimento isenta o Capacitador prejudicado de qualquer forma. A Central não sabe disso: marque só quem foi, e ele vai para Casos especiais.'));
+    var fs = el('fieldset', 'b-escolha-empate');
+    fs.appendChild(el('legend', 'b-so-leitor', 'Prejudicados na meta'));
+    var marcados = (c.entrada.prejudicados || []).map(function (n) { return n.toLowerCase(); });
+    negs.forEach(function (p) {
+      var l = el('label', 'b-marcar'), i = el('input');
+      i.type = 'checkbox';
+      i.checked = marcados.indexOf(p.nick.toLowerCase()) >= 0;
+      i.addEventListener('change', function () { marca(p.nick, i.checked); });
+      l.appendChild(i);
+      l.appendChild(el('span', null, p.nick + ' (' + p.capacitacoes + (p.capacitacoes === 1 ? ' capacitação)' : ' capacitações)')));
+      fs.appendChild(l);
+    });
+    sec.appendChild(fs);
+    return sec;
+  }
+
+  function telaCapacitadores(raiz) {
+    var base = estado.dados && estado.dados.cap;
+    if (!base || base.erro || !base.entrada) {
+      raiz.appendChild(vazio('aviso', 'Sem a consulta dos Capacitadores', base && base.erro ? base.erro : 'O servidor não mandou a quinzena. Toque em Atualizar; se continuar, avise a liderança.'));
+      return;
+    }
+    raiz.appendChild(quinzena(base.entrada));
+    var inicio = base.entrada.inicio, decisoes = leDecisoes('CAP', inicio);
+    if (!decisoes.itens) decisoes.itens = {};
+    regiaoAnuncio(raiz);
+    var corpo = el('div', 'b-ferramenta');
+    raiz.appendChild(corpo);
+    var chavePasso = 'passo:CAP:' + inicio;
+    var passo = Math.min(PASSOS.length - 1, Math.max(0, +leLocal(chavePasso, 0) || 0));
+    function guarda() { guardaDecisoes('CAP', inicio, decisoes); }
+    function vaiPara(n) {
+      passo = n;
+      guardaLocal(chavePasso, n);
+      desenha();
+      var h = corpo.querySelector('#titulo-passo');
+      if (h) h.focus();
+      anuncia('Passo ' + (n + 1) + ' de ' + PASSOS.length + ': ' + PASSOS[n].titulo + '.');
+    }
+    function decide(i, a) {
+      decisoes.itens[i.chave] = { acao: a };
+      guarda();
+      var c = desenha();
+      anuncia(ROTULO_ACAO_CAP[a] + '. ' + (c.pendentes ? 'Faltam ' + c.pendentes + '.' : 'Nada pendente.'));
+      var h = corpo.querySelector('#titulo-precisa');
+      if (h) h.focus();
+    }
+    function desfaz(i) {
+      delete decisoes.itens[i.chave];
+      guarda();
+      desenha();
+      anuncia('Desfeito. O caso voltou para "Precisa de você".');
+    }
+    function marca(nick, sim) {
+      var l = (decisoes.prejudicados || []).filter(function (n) { return n.toLowerCase() !== nick.toLowerCase(); });
+      if (sim) l.push(nick);
+      decisoes.prejudicados = l;
+      guarda();
+      desenha();
+      anuncia(nick + (sim ? ' marcado como prejudicado: foi para Casos especiais.' : ' volta a contar como negativo.'));
+    }
+    function desenha() {
+      var c = consultaCapComDecisoes(base.entrada, decisoes), r = c.resultado, f = r.faixas, reg = estado.dados.ins && estado.dados.ins.resultado ? registroDaSemana() : null;
+      var feito = [!c.pendentes, c.conferencia.ok && c.aninhamento.ok, false, !!(reg && reg.g.feito.capacitadores)];
+      corpo.textContent = '';
+      corpo.appendChild(barraPassos(passo, feito, vaiPara));
+      var intro = el('div', 'b-etapa-intro');
+      intro.appendChild(el('p', 'b-etapa-sobre', 'Passo ' + (passo + 1) + ' de ' + PASSOS.length));
+      var h = el('h2', 'b-etapa-titulo', PASSOS[passo].titulo);
+      h.id = 'titulo-passo';
+      h.tabIndex = -1;
+      intro.appendChild(h);
+      corpo.appendChild(intro);
+      if (passo === 0) {
+        corpo.appendChild(cartaoRegras(r.regras));
+        corpo.appendChild(blocoCasosCap(c, decide, desfaz));
+        var pj = cartaoPrejudicados(c, marca);
+        if (pj) corpo.appendChild(pj);
+      } else if (passo === 1) {
+        corpo.appendChild(faixaEstado(c));
+        corpo.appendChild(cartaoConferencia(c));
+        var tot = el('section', 'b-cartao');
+        tot.appendChild(tituloSecao('Totais da quinzena', 'calculadora'));
+        tot.appendChild(numeros([['Capacitações', r.totais.capacitacoes], ['Dos listados', r.totais.listados], ['Diferença', r.totais.diferenca], ['CFSd', r.totais.cfsd], ['Na planilha', r.totais.bruto]]));
+        tot.appendChild(el('p', 'b-nota', 'Meta ' + r.regras.meta + ' (positivo é quem tem ' + r.regras.meta + ' capacitações ou mais). O CFSd só soma para quem tem ' + r.regras.cfsdMinimo + ' capacitações ou mais. "Na planilha" é a coluna inteira da aba Dados, com o próprio nome e os tipos fora da conta; o post usa só o que conta.'));
+        if (r.sobras.length) tot.appendChild(lista(r.sobras.map(function (s) { return { nick: s.nick + ' (' + dataBr(s.data).substring(0, 5) + ')', total: s.unidades, motivo: s.motivo }; }), '', function (p) { return p.motivo; }));
+        corpo.appendChild(tot);
+        var lp = function (l) { return l.map(function (p) { return Object.assign({}, p, { total: p.pontos }); }); };
+        [cartao('Positivo', lp(f.Positivo), '', detalheCap), cartao('Negativo', lp(f.Negativo), '', detalheCap), cartao('Casos especiais', lp(f.Casos), '', detalheCap, true)]
+          .forEach(function (x) { if (x) corpo.appendChild(x); });
+      } else if (passo === 2) {
+        corpo.appendChild(cartaoPost(c));
+        corpo.appendChild(comoFazer('Como postar no fórum', [
+          'Clique em "Copiar e abrir o tópico". O tópico abre numa aba nova.',
+          'Cole o texto (Ctrl+V) na resposta, confira a prévia do fórum e envie até o dia 02 ou 17, 23h59. A Central nunca posta sozinha.',
+          'A consulta manual continua sendo a oficial até a Central acertar duas quinzenas seguidas: confira com ela antes de enviar.'
+        ]));
+      } else if (reg) {
+        corpo.appendChild(cartaoRegistro('capacitadores', reg, { passo: true }));
+      } else {
+        corpo.appendChild(el('p', 'b-etapa-sobre', 'O registro sai junto com a semana dos INS, que não veio agora. Tente de novo mais tarde.'));
+      }
+      corpo.appendChild(barraProximo(passo, c, vaiPara));
+      return c;
+    }
+    desenha();
+  }
+
+  /* Finanças, dias 02 e 17: medalhas da quinzena dos Capacitadores, um grupo por valor, para o Cofre.
+     Saem da consulta com as decisões do ministro (spec financas-saidas-e-medalhas, tarefa 3). */
+  function telaMedalhasCap(raiz) {
+    var c = consultaCapSalva();
+    if (!c) {
+      var base = estado.dados && estado.dados.cap;
+      raiz.appendChild(vazio('aviso', 'Sem a consulta dos Capacitadores', base && base.erro ? base.erro : 'O servidor não mandou a quinzena. Toque em Atualizar; se continuar, avise a liderança.'));
+      return;
+    }
+    var r = c.resultado, lista = medalhasCap(r);
+    raiz.appendChild(quinzena(r));
+    raiz.appendChild(el('p', 'b-tese', 'As medalhas saem da consulta quinzenal dos Capacitadores. Você confere com o post da quinzena dos Capacitadores e posta no Cofre.'));
+    if (c.pendentes) raiz.appendChild(el('p', 'b-erro', 'A consulta tem ' + c.pendentes + (c.pendentes === 1 ? ' caso' : ' casos') + ' sem decisão. Termine na Consulta dos Capacitadores antes de postar.'));
+    var pos = 0, neg = 0;
+    lista.forEach(function (x) { if (x.medalhas > 0) pos += x.medalhas; else neg += x.medalhas; });
+    raiz.appendChild(numeros([['Pessoas', lista.length], ['Positivas', sinal(pos)], ['Negativas', neg]]));
+    regiaoAnuncio(raiz);
+    if (!lista.length) raiz.appendChild(vazio('info', 'Ninguém recebe medalha nesta quinzena', 'A consulta não tem positivo nem negativo.'));
+    [r.regras.medalhas, -r.regras.medalhas].forEach(function (valor) {
+      var itens = lista.filter(function (x) { return x.medalhas === valor; });
+      if (!itens.length) return;
+      var s = el('section', 'b-cartao');
+      var cab = el('div', 'b-registro-cab');
+      cab.appendChild(tituloSecao('Capacitadores · ' + sinal(valor), 'moeda'));
+      cab.appendChild(selo(itens.length + (itens.length === 1 ? ' pessoa' : ' pessoas'), valor > 0 ? 'hoje' : 'erro'));
+      s.appendChild(cab);
+      var ul = el('ul', 'b-lista');
+      itens.forEach(function (x) {
+        var li = el('li');
+        li.appendChild(el('span', null, x.nick));
+        li.appendChild(el('span', 'b-pts', x.faixa + ', ' + x.capacitacoes + (x.capacitacoes === 1 ? ' capacitação' : ' capacitações')));
+        ul.appendChild(li);
+      });
+      s.appendChild(ul);
+      var barra = el('div', 'b-post-acoes');
+      barra.appendChild(botaoCopiar('os nicks com ' + sinal(valor), function () { return itens.map(function (x) { return x.nick; }).join('\n'); }, 'Copiar os nicks'));
+      s.appendChild(barra);
+      raiz.appendChild(s);
+    });
+    if (lista.length) {
+      var tudo = el('div', 'b-post-acoes');
+      tudo.appendChild(botaoCopiar('a lista com nick e medalhas', function () { return lista.map(function (x) { return x.nick + '\t' + sinal(x.medalhas); }).join('\n'); }, 'Copiar tudo (nick e medalhas)'));
+      raiz.appendChild(tudo);
+    }
+    raiz.appendChild(el('p', 'b-nota', 'Valor da aba Regras (' + sinal(r.regras.medalhas) + ', Regimento cap. IV, art. 3º, III). O negativo leva o mesmo valor negativo até o RH dizer outro (decisão de 13/12, revisável). Casos especiais não recebem, e o destaque da quinzena ganha só o bot.'));
+    raiz.appendChild(comoFazer('Como fazer no fórum', [
+      'Confira a lista com o post da quinzena dos Capacitadores.',
+      'Abra o Cofre de Medalhas indicado no manual das Finanças.',
+      'Poste cada grupo com o valor do título. Prazo: dias 02 e 17.'
+    ]));
+  }
+
+  TELAS.capacitadores = telaCapacitadores;
+  TELAS['medalhas-cap'] = telaMedalhasCap;
+  /* ---------- RH: promovidos e subfóruns (domingo) e destaque mensal (dia 03) ----------
+     Spec: docs/specs/2026-12-13-rh-promovidos-e-destaque-mensal. Arquivo próprio do RH.
+     A Central só lê e conta: não promove, não dá grupo, não lança nem zera o Ranking.
+     As funções puras ficam no começo e não tocam em DOM; as telas vêm depois e só rodam quando abertas.
+     Usa dataDoPost_ e textoLimpo_ do Consulta.gs, que entra na página antes deste arquivo. */
+
+  /* Posts de desempenho (t37489 e t37491): além dos negativos, os positivos e os casos especiais com o motivo.
+     Devolve { inicio, positivos, negativos, casos: [{ nick, motivo }] }, ou null se não for um post de desempenho. */
+  function casosDoPost(texto) {
+    var t = String(texto || ''), p = t.search(/per[ií]odo de/i);
+    if (p < 0) return null;
+    var inicio = dataDoPost_(t.substring(p, p + 60));
+    if (!inicio) return null;
+    var corpo = t.substring(p), ini = corpo.search(/:/);
+    corpo = ini < 0 ? '' : corpo.substring(ini + 1);
+    var neg = corpo.search(/NEGATIVOS/), cas = corpo.search(/CASOS ESPECIAIS/), fim = corpo.search(/Total de|Legenda/);
+    function corta(de, ate) { return de < 0 ? '' : corpo.substring(de, ate < 0 ? corpo.length : ate); }
+    var finsPos = [neg, cas, fim].filter(function (x) { return x >= 0; });
+    var posTxt = corpo.substring(0, finsPos.length ? Math.min.apply(null, finsPos) : corpo.length);
+    var negTxt = neg < 0 ? '' : corta(neg + 9, [cas, fim].filter(function (x) { return x > neg; }).sort(function (a, b) { return a - b; })[0]);
+    var casTxt = cas < 0 ? '' : corta(cas + 15, fim > cas ? fim : -1);
+    function nicks(trecho) {
+      var lista = [], re = /•\s*(.+?)\s+-\s+\d+\s+pontos?/g, m;
+      while ((m = re.exec(trecho))) lista.push(textoLimpo_(m[1]));
+      return lista;
+    }
+    var casos = [], re = /•\s*(.+?)\s+-\s+\d+\s+pontos?(?:\s*\(([^)]*)\)|\s+-\s+([^•➥]+))?/g, m;
+    while ((m = re.exec(casTxt))) casos.push({ nick: textoLimpo_(m[1]), motivo: textoLimpo_(m[2] || m[3] || '') });
+    return { inicio: inicio, positivos: nicks(posTxt), negativos: nicks(negTxt), casos: casos };
+  }
+
+  /* Uma página do tópico (vários posts) para [{ inicio, positivos, negativos, casos }], um por semana, sem repetir. */
+  function postsRh(texto) {
+    var vistos = {}, lista = [];
+    String(texto || '').split(/DESEMPENHO SEMANAL/i).forEach(function (pedaco) {
+      var r = casosDoPost(pedaco);
+      if (r && !vistos[r.inicio]) { vistos[r.inicio] = true; lista.push(r); }
+    });
+    return lista;
+  }
+
+  /* Onde o nick aparece num post lido por casosDoPost: { estado: 'positivo' | 'negativo' | 'caso' | 'ausente', motivo? }. */
+  function estadoNoPost(post, nick) {
+    var alvo = String(nick || '').toLowerCase();
+    function tem(l) { return l.some(function (x) { return String(x).toLowerCase() === alvo; }); }
+    if (tem(post.positivos)) return { estado: 'positivo' };
+    if (tem(post.negativos)) return { estado: 'negativo' };
+    for (var i = 0; i < post.casos.length; i++) if (post.casos[i].nick.toLowerCase() === alvo) return { estado: 'caso', motivo: post.casos[i].motivo };
+    return { estado: 'ausente' };
+  }
+
+  /* ---------- Conferência de promoção ---------- */
+
+  /* Metas consecutivas que o cargo novo pede. RI, cap. IV, art. 6º: 2 para Instrutor, Avaliador e Capacitador; 4 para Estagiário e Ministro. */
+  var METAS_POR_CARGO = { instrutor: 2, avaliador: 2, capacitador: 2, estagiario: 4, ministro: 4 };
+  function chaveCargo_(cargo) { return String(cargo || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+  function metasPedidas(cargo) { return METAS_POR_CARGO[chaveCargo_(cargo)] || 0; }
+
+  /* Uma pessoa: { nick, cargoNovo, semanas } com semanas da mais nova para a mais antiga; cada uma { inicio, estado, motivo? },
+     estado: 'positivo' | 'negativo' | 'caso' | 'ausente' (post lido, nick fora) | 'sem-post' (post não lido).
+     Devolve { nick, cargoNovo, pede, tem, situacao, motivo, licenca, autonomia }:
+       pronto  cumpriu as metas consecutivas e a semana atual está limpa;
+       cai     negativo ou caso especial na semana atual: a promoção cai (RI, cap. VI, art. 1º, § 2º);
+       falta   leu as semanas e não bateu o número de metas;
+       confira a Central não consegue afirmar (post não lido, nick fora do post, semana em caso especial). */
+  function conferePromocao(pessoa) {
+    var pede = metasPedidas(pessoa.cargoNovo), semanas = pessoa.semanas || [];
+    var r = { nick: pessoa.nick, cargoNovo: pessoa.cargoNovo, pede: pede, tem: 0, situacao: 'confira', motivo: '', licenca: false, autonomia: '' };
+    if (!pede) { r.motivo = 'Cargo novo desconhecido: ' + pessoa.cargoNovo + '.'; return r; }
+    var atual = semanas[0];
+    if (!atual) { r.motivo = 'Sem a semana atual.'; return r; }
+    if (atual.estado === 'negativo') { r.situacao = 'cai'; r.motivo = 'Negativo na semana: a promoção cai (§ 2º).'; return r; }
+    if (atual.estado === 'caso') {
+      r.situacao = 'cai';
+      r.licenca = /licen/i.test(atual.motivo || '');
+      r.motivo = 'Em caso especial' + (atual.motivo ? ' (' + atual.motivo + ')' : '') + ' na semana: a promoção cai (§ 2º).';
+      return r;
+    }
+    if (atual.estado !== 'positivo') { r.motivo = atual.estado === 'ausente' ? 'O nick não está no post da semana: confira o nick.' : 'Não li a semana atual.'; return r; }
+    while (r.tem < semanas.length && semanas[r.tem].estado === 'positivo') r.tem++;
+    if (r.tem >= pede) { r.situacao = 'pronto'; r.motivo = 'Cumpriu ' + pede + ' metas consecutivas.'; return r; }
+    var proxima = semanas[r.tem];
+    if (proxima && proxima.estado === 'negativo') {
+      r.situacao = 'falta';
+      r.motivo = 'Tem ' + r.tem + ' e o cargo pede ' + pede + ' metas consecutivas.';
+      r.autonomia = 'A Liderança pode promover sem as metas para preencher vaga (RI, cap. IV, art. 6º, parágrafo único).';
+      return r;
+    }
+    var porque = !proxima ? 'faltam semanas para conferir' : proxima.estado === 'sem-post' ? 'não li o post de ' + (proxima.inicio ? dataBr_(proxima.inicio).substring(0, 5) : 'uma semana') :
+      proxima.estado === 'caso' ? 'a semana de ' + dataBr_(proxima.inicio).substring(0, 5) + ' está em caso especial' + (proxima.motivo ? ' (' + proxima.motivo + ')' : '') : 'o nick não está no post de ' + dataBr_(proxima.inicio).substring(0, 5);
+    r.motivo = 'O cargo pede ' + pede + ' metas consecutivas e li ' + r.tem + '; ' + porque + '. Confira à mão.';
+    return r;
+  }
+
+  /* Cargo de origem sem post lido pela Central (Capacitador é quinzenal, Estagiário e Ministro são mensais): a pessoa informa
+     quantas metas seguidas ela mesma conferiu. A Central não vê a semana atual aí, então não afirma o § 2º: avisa para conferir. */
+  function conferePromocaoManual(pessoa, metas) {
+    var pede = metasPedidas(pessoa.cargoNovo), tem = Math.max(0, parseInt(metas, 10) || 0);
+    var r = { nick: pessoa.nick, cargoNovo: pessoa.cargoNovo, pede: pede, tem: tem, situacao: 'confira', motivo: '', licenca: false, autonomia: '', manual: true };
+    if (!pede) { r.motivo = 'Cargo novo desconhecido: ' + pessoa.cargoNovo + '.'; return r; }
+    if (metas === undefined || metas === null || metas === '') { r.motivo = 'A meta do cargo de origem não vem dos posts. Informe quantas metas seguidas você conferiu.'; return r; }
+    if (tem >= pede) { r.situacao = 'pronto'; r.motivo = 'Você conferiu ' + tem + ' metas consecutivas (o cargo pede ' + pede + '). Confira também se a semana atual está limpa (§ 2º).'; return r; }
+    r.situacao = 'falta';
+    r.motivo = 'Você conferiu ' + tem + ' e o cargo pede ' + pede + ' metas consecutivas.';
+    r.autonomia = 'A Liderança pode promover sem as metas para preencher vaga (RI, cap. IV, art. 6º, parágrafo único).';
+    return r;
+  }
+
+  function somaDias_(iso, dias) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().substring(0, 10); }
+
+  /* Estado do nick na consulta da semana (resultado de calculaIns ou calculaAv). */
+  function estadoNaConsulta(res, nick) {
+    var alvo = String(nick || '').toLowerCase(), f = res.faixas || {}, achou = null;
+    function acha(lista) { return (lista || []).filter(function (p) { return String(p.nick).toLowerCase() === alvo; })[0]; }
+    ['Destaques', 'Excelente', 'Bom', 'Positivo'].forEach(function (k) { if (!achou && acha(f[k])) achou = { estado: 'positivo' }; });
+    if (!achou && acha(f.Negativo)) achou = { estado: 'negativo' };
+    var c = acha(f.Casos);
+    if (!achou && c) achou = { estado: 'caso', motivo: c.motivo || '' };
+    return achou || { estado: 'ausente' };
+  }
+
+  /* As `quantas` semanas de uma pessoa, da atual (da consulta) para trás (dos posts lidos por postsRh). */
+  function semanasDaPessoa(nick, res, posts, quantas) {
+    var lista = [];
+    for (var i = 0; i < quantas; i++) {
+      var inicio = somaDias_(res.inicio, -7 * i), e;
+      if (i === 0) e = estadoNaConsulta(res, nick);
+      else {
+        var post = (posts || []).filter(function (p) { return p.inicio === inicio; })[0];
+        e = post ? estadoNoPost(post, nick) : { estado: 'sem-post' };
+      }
+      var s = { inicio: inicio, estado: e.estado };
+      if (e.motivo) s.motivo = e.motivo;
+      lista.push(s);
+    }
+    return lista;
+  }
+
+  /* ---------- Promovidos: o que a pessoa cola e o que a Central lista ---------- */
+
+  var CARGOS_RH = ['Instrutor', 'Avaliador', 'Capacitador', 'Estagiário', 'Ministro'];
+  function cargoCanonico(texto) {
+    var k = chaveCargo_(texto);
+    return CARGOS_RH.filter(function (c) { return chaveCargo_(c) === k; })[0] || '';
+  }
+  /* O cargo de onde a pessoa sai, pela cadeia de promoção dos INS. Instrutor é cargo de entrada: sem origem conhecida. */
+  function origemDoCargo(cargoNovo) {
+    var i = CARGOS_RH.indexOf(cargoCanonico(cargoNovo));
+    return i > 0 ? CARGOS_RH[i - 1] : '';
+  }
+  /* Qual post de desempenho traz as metas do cargo de origem: Instrutor no t37489 ('INS'), Avaliador no t37491 ('AV').
+     Capacitador (quinzenal), Estagiário e Ministro (mensais) não vêm desses posts: a pessoa informa. */
+  function fonteDasSemanas(origem) {
+    var o = cargoCanonico(origem);
+    return o === 'Instrutor' ? 'INS' : o === 'Avaliador' ? 'AV' : '';
+  }
+
+  /* Uma pessoa por linha ("nick, Cargo", "nick: Cargo", "nick > Cargo" ou com tab) ou o formato do Boletim de Votação
+     ("Instrutor > Avaliador: nick1 / nick2"). O cargo é o que vem depois do último separador, porque nick pode ter : e -. */
+  function promovidosDoTexto(texto) {
+    var promovidos = [], erros = [], vistos = {};
+    function poe(nick, cargo, origem) {
+      var k = nick.toLowerCase() + '|' + cargo;
+      if (vistos[k]) return;
+      vistos[k] = true;
+      promovidos.push({ nick: nick, cargoNovo: cargo, origem: origem });
+    }
+    String(texto || '').split(/\r?\n/).forEach(function (bruta, i) {
+      var linha = textoLimpo_(bruta);
+      if (!linha) return;
+      var bol = linha.match(/^([^\s>:,]+)\s*>\s*([^\s>:,]+)\s*:\s*(.+)$/);
+      if (bol && cargoCanonico(bol[1]) && cargoCanonico(bol[2])) {
+        bol[3].split('/').forEach(function (n) { n = textoLimpo_(n); if (n) poe(n, cargoCanonico(bol[2]), cargoCanonico(bol[1])); });
+        return;
+      }
+      var m = linha.match(/^(.+?)\s*[,:>]\s*([^,:>]+)$/) || linha.match(/^(\S+)\s+(\S+)$/);
+      if (!m) { erros.push({ linha: i + 1, motivo: 'Faltou o cargo novo. Escreva "nick, Cargo".' }); return; }
+      var cargo = cargoCanonico(m[2]);
+      if (!cargo) { erros.push({ linha: i + 1, motivo: 'Não conheço o cargo "' + textoLimpo_(m[2]) + '". Use Instrutor, Avaliador, Capacitador, Estagiário ou Ministro.' }); return; }
+      poe(textoLimpo_(m[1]), cargo, '');
+    });
+    return { promovidos: promovidos, erros: erros };
+  }
+
+  /* O que dar a cada cargo novo. Grupo: o grupo oficial de mesmo nome no Regimento (grupos oficiais, art. 3º); Estagiário e
+     Ministro ficam no "[INS] Ministério". Subfórum: só o dos Avaliadores está mapeado (mapa do subfórum no RCC-brain); os de
+     Capacitador e Ministério são escondidos de quem varreu. Emblema: nenhuma fonte por cargo. Vazio = pendente, o ministério confirma. */
+  var DESTINO_POR_CARGO = {
+    Instrutor: { grupo: '[RCC] Instrutores', subforum: '', emblema: '' },
+    Avaliador: { grupo: '[INS] Avaliadores', subforum: '[INS] Avaliadores', emblema: '' },
+    Capacitador: { grupo: '[INS] Capacitadores', subforum: '', emblema: '' },
+    'Estagiário': { grupo: '[INS] Ministério', subforum: '', emblema: '' },
+    Ministro: { grupo: '[INS] Ministério', subforum: '', emblema: '' }
+  };
+  function destinoDoCargo(cargo) { return DESTINO_POR_CARGO[cargoCanonico(cargo)] || null; }
+
+  /* Quem recebe o quê, por cargo novo (do mais baixo ao mais alto). Quem teve a promoção caída fica de fora.
+     Cada grupo traz a linha "Cargo > Cargo: nick / nick" para copiar, no desenho dos Boletins de Votação. */
+  function listaPorCargo(confs) {
+    var grupos = [];
+    CARGOS_RH.forEach(function (cargo) {
+      var itens = confs.filter(function (c) { return c.cargoNovo === cargo && c.situacao !== 'cai'; });
+      if (!itens.length) return;
+      var origem = origemDoCargo(cargo);
+      grupos.push({
+        cargoNovo: cargo, origem: origem, destino: destinoDoCargo(cargo), itens: itens,
+        linha: (origem ? origem + ' > ' : '') + cargo + ': ' + itens.map(function (i) { return i.nick; }).join(' / ')
+      });
+    });
+    return grupos;
+  }
+
+  /* ---------- Tela: Promovidos e subfóruns (domingo) ---------- */
+
+  /* Mesma leitura do lerDesempenho (funcoes.js), mas com positivos e casos especiais. Só GET, nada é guardado. */
+  function lerPostsRh(tipo) {
+    var t = TOPICO_DESEMPENHO[tipo], prefixo = '/t' + t;
+    return lerPagina(prefixo + '-').then(function (html) {
+      var p = textoDoHtml(html), maior = 0;
+      [].slice.call(p.doc.querySelectorAll('a[href*="' + prefixo + 'p"]')).forEach(function (a) {
+        var m = (a.getAttribute('href') || '').match(new RegExp(prefixo + 'p(\\d+)'));
+        if (m && +m[1] > maior) maior = +m[1];
+      });
+      var pedidos = [maior ? lerPagina(prefixo + 'p' + maior + '-') : Promise.resolve(html)];
+      if (maior) pedidos.push(maior - 10 > 0 ? lerPagina(prefixo + 'p' + (maior - 10) + '-') : Promise.resolve(html));
+      return Promise.all(pedidos);
+    }).then(function (paginas) {
+      var vistos = {}, posts = [];
+      paginas.forEach(function (h) { postsRh(textoDoHtml(h).texto).forEach(function (x) { if (!vistos[x.inicio]) { vistos[x.inicio] = true; posts.push(x); } }); });
+      return posts;
+    });
+  }
+
+  var SELO_PROMOCAO = { pronto: ['Pronto', 'hoje'], cai: ['A promoção cai', 'erro'], falta: ['Falta meta', 'obra'], confira: ['Conferir à mão', 'obra'] };
+  var ROTULO_ESTADO = { positivo: 'meta cumprida', negativo: 'negativo', caso: 'caso especial', ausente: 'fora do post', 'sem-post': 'post não lido' };
+
+  function telaPromovidos(raiz) {
+    var d = estado.dados;
+    if (!(d && d.ins && d.av)) { raiz.appendChild(vazio('aviso', 'Sem a consulta da semana', 'O servidor não mandou os números desta semana. Recarregue a página.')); return; }
+    var c = consultasDecididas(), res = { INS: c.ins.resultado, AV: c.av.resultado };
+    raiz.appendChild(semana(res.INS));
+    raiz.appendChild(el('p', 'b-tese', 'Cole quem foi aprovado na votação, com o cargo novo. A Central confere as metas, avisa a quem a promoção cai e lista o que dar a cada um. Ela não promove, não dá grupo e não posta.'));
+    avisoPendentes(raiz, c);
+
+    var f = el('form', 'b-cartao'), rot = el('label', 'b-campo-texto'), caixa = el('textarea');
+    rot.appendChild(el('span', null, 'Promovidos (um por linha)'));
+    caixa.rows = 6;
+    caixa.spellcheck = false;
+    caixa.placeholder = 'Teste001a, Avaliador\nTeste002b, Capacitador\nInstrutor > Avaliador: Teste003c / Teste004d';
+    rot.appendChild(caixa);
+    f.appendChild(rot);
+    f.appendChild(el('p', 'b-nota', 'Escreva "nick, Cargo" ou, como nos Boletins de Votação, "Instrutor > Avaliador: nick / nick". A votação fica fora do fórum público: a Central não guarda o que você cola.'));
+    var b = botaoComIcone('b-botao', 'confere', 'Conferir');
+    b.type = 'submit';
+    f.appendChild(b);
+    raiz.appendChild(f);
+    regiaoAnuncio(raiz);
+    var lugar = el('div');
+    lugar.setAttribute('aria-live', 'polite');
+    raiz.appendChild(lugar);
+
+    var lido = null, manual = {}, posts = { INS: [], AV: [] }, erroLeitura = '';
+    function chave(p) { return p.nick.toLowerCase() + '|' + p.cargoNovo; }
+
+    function confere() {
+      return lido.promovidos.map(function (p) {
+        var origem = p.origem || origemDoCargo(p.cargoNovo), fonte = fonteDasSemanas(origem), r;
+        if (fonte) {
+          var semanas = semanasDaPessoa(p.nick, res[fonte], posts[fonte], metasPedidas(p.cargoNovo));
+          r = conferePromocao({ nick: p.nick, cargoNovo: p.cargoNovo, semanas: semanas });
+          r.semanas = semanas;
+        } else r = conferePromocaoManual(p, manual[chave(p)]);
+        r.origem = origem;
+        r.chave = chave(p);
+        return r;
+      });
+    }
+
+    function desenha() {
+      lugar.textContent = '';
+      var confs = confere(), n = function (s) { return confs.filter(function (x) { return x.situacao === s; }).length; };
+      if (lido.erros.length) {
+        var ul = el('ul', 'b-linhas');
+        lido.erros.forEach(function (e) { ul.appendChild(el('li', 'b-erro', 'Linha ' + e.linha + ': ' + e.motivo)); });
+        lugar.appendChild(ul);
+      }
+      if (!confs.length) { if (!lido.erros.length) lugar.appendChild(vazio('info', 'Nada para conferir', 'Cole os nicks e o cargo novo de cada um.')); return; }
+      var resumo = numeros([['Prontos', n('pronto')], ['A promoção cai', n('cai')], ['Falta meta', n('falta')], ['Conferir à mão', n('confira')]]);
+      resumo.setAttribute('role', 'status');
+      lugar.appendChild(resumo);
+      if (erroLeitura) lugar.appendChild(el('p', 'b-nota b-erro', erroLeitura));
+      var lista = el('ul', 'b-negativos');
+      confs.forEach(function (x) {
+        var li = el('li', 'b-cartao'), cab = el('div', 'b-registro-cab'), sel = SELO_PROMOCAO[x.situacao];
+        cab.appendChild(tituloSecao(x.nick, 'pessoa'));
+        cab.appendChild(selo(sel[0], sel[1]));
+        li.appendChild(cab);
+        li.appendChild(el('p', 'b-nota', (x.origem ? x.origem + ' para ' : 'Para ') + x.cargoNovo + ', pede ' + x.pede + (x.pede === 1 ? ' meta' : ' metas') + ' consecutivas'));
+        li.appendChild(el('p', null, x.motivo));
+        if (x.semanas) li.appendChild(el('p', 'b-nota', 'Semanas, da mais nova: ' + x.semanas.map(function (s) { return (s.inicio ? dataBr(s.inicio).substring(0, 5) + ' ' : '') + ROTULO_ESTADO[s.estado] + (s.motivo ? ' (' + s.motivo + ')' : ''); }).join('; ') + '.'));
+        if (x.manual) {
+          var r = el('label', 'b-campo-num'), campo = el('input');
+          r.appendChild(el('span', null, 'Metas seguidas que você conferiu'));
+          campo.type = 'number'; campo.min = '0'; campo.max = '12'; campo.inputMode = 'numeric';
+          campo.value = manual[x.chave] === undefined ? '' : manual[x.chave];
+          campo.addEventListener('change', function () { manual[x.chave] = campo.value; desenha(); anuncia('Conferência atualizada para ' + x.nick + '.'); });
+          r.appendChild(campo);
+          li.appendChild(r);
+        }
+        if (x.autonomia) li.appendChild(el('p', 'b-nota', x.autonomia));
+        li.appendChild(botaoCopiar('o nick ' + x.nick, function () { return x.nick; }, 'Copiar o nick'));
+        lista.appendChild(li);
+      });
+      lugar.appendChild(lista);
+
+      var grupos = listaPorCargo(confs);
+      if (grupos.length) {
+        lugar.appendChild(el('h2', 'b-etiqueta', 'O que dar a cada um'));
+        grupos.forEach(function (g) {
+          var s = el('section', 'b-cartao'), cab = el('div', 'b-registro-cab');
+          cab.appendChild(tituloSecao(g.cargoNovo, 'escudo'));
+          cab.appendChild(selo(g.itens.length + (g.itens.length === 1 ? ' pessoa' : ' pessoas'), 'cargo'));
+          s.appendChild(cab);
+          var campos = el('ul', 'b-linhas');
+          function campoDe(rotulo, valor, pendente) {
+            if (valor) return linhaCopiar(rotulo, valor);
+            var li = el('li', 'b-campo'), tx = el('span', 'b-linha-texto');
+            tx.appendChild(el('span', 'b-linha-sub', rotulo));
+            tx.appendChild(el('span', 'b-campo-valor', pendente));
+            li.appendChild(tx);
+            return li;
+          }
+          campos.appendChild(campoDe('Grupo do fórum', g.destino.grupo));
+          campos.appendChild(campoDe('Subfórum', g.destino.subforum, 'Pendente: o ministério confirma qual é'));
+          campos.appendChild(campoDe('Emblema', g.destino.emblema, 'Pendente: o ministério confirma qual é'));
+          s.appendChild(campos);
+          var ps = el('ul', 'b-lista');
+          g.itens.forEach(function (i) {
+            var li = el('li');
+            li.appendChild(el('span', null, i.nick));
+            if (i.situacao !== 'pronto') li.appendChild(el('span', 'b-pts', i.situacao === 'falta' ? 'falta meta' : 'conferir à mão'));
+            ps.appendChild(li);
+          });
+          s.appendChild(ps);
+          var barra = el('div', 'b-post-acoes');
+          barra.appendChild(botaoCopiar('os nicks de ' + g.cargoNovo, function () { return g.itens.map(function (i) { return i.nick; }).join('\n'); }, 'Copiar os nicks'));
+          barra.appendChild(botaoCopiar('a linha do cargo', function () { return g.linha; }, 'Copiar a linha do cargo'));
+          s.appendChild(barra);
+          lugar.appendChild(s);
+        });
+      }
+      lugar.appendChild(el('p', 'b-nota', 'O texto do post dos promovidos ainda não tem modelo na Central: a lista e a conferência estão prontas e a linha de cada cargo vale para colar. Grupo vem do nome dos grupos oficiais do Regimento; subfórum e emblema por cargo o ministério ainda confirma. Quem tem a promoção caída fica de fora da lista.'));
+    }
+
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      lido = promovidosDoTexto(caixa.value);
+      var fontes = {};
+      lido.promovidos.forEach(function (p) { var fo = fonteDasSemanas(p.origem || origemDoCargo(p.cargoNovo)); if (fo) fontes[fo] = true; });
+      var tipos = Object.keys(fontes);
+      erroLeitura = '';
+      if (!tipos.length) { desenha(); return; }
+      lugar.textContent = '';
+      lugar.appendChild(el('p', 'b-vazio', 'Lendo os posts de desempenho no fórum.'));
+      var leitura = d.exemplo && d.postsRh ? Promise.resolve(tipos.map(function (tp) { return d.postsRh[tp] || []; }))
+        : Promise.all(tipos.map(lerPostsRh));
+      leitura.then(function (r) { tipos.forEach(function (tp, i) { posts[tp] = r[i]; }); desenha(); },
+        function () { erroLeitura = 'Não deu para ler os posts de desempenho do fórum. As semanas de antes ficam sem conferir: use a busca (F3) nos posts.'; desenha(); });
+    });
+  }
+
+  TELAS.promovidos = telaPromovidos;
+
+  /* ---------- Destaque mensal e Ranking zerado (dia 03) ---------- */
+
+  /* O topo do Ranking do mês, colado pela pessoa (a Central lê o h385 pelo iframe; ele escreve, então nada é enviado). Aceita "1. nick 120",
+     "2º nick - 98 pontos", "nick<tab>75" e afins. Devolve { linhas: [{ posicao, nick, pontos }] por pontos, erros: [{ linha, motivo }] }. */
+  function rankingDoTexto(texto) {
+    var linhas = [], erros = [];
+    String(texto || '').split(/\r?\n/).forEach(function (bruta, i) {
+      var l = bruta.trim().replace(/^\d{1,3}\s*[.)ºo°]\s+/, '');
+      if (!l) return;
+      var m = l.match(/^(.+?)(?:\s+[-|:]\s+|\s+)(-?\d+)\s*(?:pontos?|pts?)?$/i);
+      if (!m) { erros.push({ linha: i + 1, motivo: 'Não achei os pontos. Escreva "nick 120".' }); return; }
+      linhas.push({ nick: m[1].trim(), pontos: parseInt(m[2], 10), ordem: i });
+    });
+    linhas.sort(function (a, b) { return b.pontos - a.pontos || a.ordem - b.ordem; });
+    linhas.forEach(function (x, k) { x.posicao = k + 1; delete x.ordem; });
+    return { linhas: linhas, erros: erros };
+  }
+
+  /* O Ranking Interno como o h385 desenha na aba Ranking (div#rankingContent com uma div.row por pessoa).
+     Cada linha: span.pos (posição), span.avatar (ignorado), span.nm (nick), div.chips ("+91 | -0 | 9 registros":
+     positivos, negativos, registros) e span.total (o total, "+91"). Recebe o HTML como texto (sem DOM, para testar).
+     Devolve o mesmo formato de rankingDoTexto: { linhas: [{ posicao, nick, pontos, positivos, negativos, registros }], erros }. */
+  function rankingDoHtml(html) {
+    var linhas = [], erros = [];
+    function miolo(trecho, re) { var m = trecho.match(re); return m ? m[1].replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim() : ''; }
+    function com(tag, classe) { return new RegExp('<' + tag + '[^>]*class="[^"]*\\b' + classe + '\\b[^"]*"[^>]*>([\\s\\S]*?)<\\/' + tag + '>', 'i'); }
+    String(html || '').split(/<div[^>]*class="[^"]*\brow\b[^"]*"[^>]*>/i).slice(1).forEach(function (trecho, i) {
+      var nick = miolo(trecho, com('span', 'nm')), total = miolo(trecho, com('span', 'total')).match(/^[+-]?\d+$/);
+      if (!nick || !total) { erros.push({ linha: i + 1, motivo: 'Não achei o nick ou o total desta linha do Ranking.' }); return; }
+      var c = miolo(trecho, com('div', 'chips')).match(/([+-]?\d+)\s*\|\s*([+-]?\d+)\s*\|\s*(\d+)/);
+      linhas.push({ nick: nick, pontos: parseInt(total[0], 10), positivos: c ? parseInt(c[1], 10) : null, negativos: c ? Math.abs(parseInt(c[2], 10)) : null, registros: c ? parseInt(c[3], 10) : null, ordem: i });
+    });
+    linhas.sort(function (a, b) { return b.pontos - a.pontos || a.ordem - b.ordem; });
+    linhas.forEach(function (x, k) { x.posicao = k + 1; delete x.ordem; });
+    return { linhas: linhas, erros: erros };
+  }
+
+  /* Lê o Ranking pela própria página /h385- do fórum, aberta num iframe oculto da mesma origem: quem busca os dados é o
+     script do h385 (a Central não chama o endpoint dele). Espera #rankingContent .row por até ESPERA_H385 ms. Só leitura:
+     nada é clicado nem enviado. Na prévia, um HTML de mentira (dados/exemplo-ranking.html). */
+  var ESPERA_H385 = 30000; /* medido em 14/12: a lista do h385 apareceu em ~11 s */
+  function lerRankingDoH385() {
+    if (estado.dados && estado.dados.exemplo) return fetch('dados/exemplo-ranking.html').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+    return new Promise(function (ok, falha) {
+      var fr = document.createElement('iframe'), fim = Date.now() + ESPERA_H385, relogio;
+      fr.hidden = true;
+      fr.setAttribute('aria-hidden', 'true');
+      fr.tabIndex = -1;
+      function acaba(f, v) { clearInterval(relogio); if (fr.parentNode) fr.parentNode.removeChild(fr); f(v); }
+      fr.src = '/h385-';
+      document.body.appendChild(fr);
+      relogio = setInterval(function () {
+        try {
+          var c = fr.contentDocument && fr.contentDocument.getElementById('rankingContent');
+          if (c && c.querySelector('.row')) return acaba(ok, c.innerHTML);
+        } catch (e) { return acaba(falha, e); }
+        if (Date.now() > fim) acaba(falha, new Error('O Ranking Interno não apareceu a tempo.'));
+      }, 300);
+    });
+  }
+
+  /* O destaque do mês: quem tem mais pontos. Empate no topo a Central não desempata: devolve os empatados e o ministro escolhe.
+     Ranking sem ponto nenhum (recém-zerado) não tem destaque. */
+  function destaqueDoMes(linhas) {
+    var l = (linhas || []).slice().sort(function (a, b) { return b.pontos - a.pontos; });
+    if (!l.length || l[0].pontos <= 0) return { topo: [], pontos: 0, empate: false, podio: [] };
+    var topo = l.filter(function (x) { return x.pontos === l[0].pontos; }).map(function (x) { return x.nick; });
+    return { topo: topo, pontos: l[0].pontos, empate: topo.length > 1,
+      podio: l.slice(0, 3).map(function (x, k) { return { posicao: k + 1, nick: x.nick, pontos: x.pontos }; }) };
+  }
+
+  /* O que fica com a pessoa no dia 03. A Central não faz nenhum destes passos. A ordem põe o Backup antes de zerar e zerar por último. */
+  var LEMBRETES_DESTAQUE = [
+    { id: 'backup', texto: 'Fazer o Backup do Ranking Interno (antes de zerar).', fonte: 'Spec do RH (botão Backup do Ranking Interno); RI, cap. V, art. 1º, I (o Ranking zera todo mês)' },
+    { id: 'diario', texto: 'Postar o destaque do mês no Diário Oficial dos INS.', fonte: 'RI, cap. II, art. 2º, VI' },
+    { id: 'emblema', texto: 'Dar ao Instrutor do Mês o emblema "[RCC] Melhor Policial do Mês" por 30 dias.', fonte: 'RI, cap. V, art. 1º, II' },
+    { id: 'medalha', texto: 'Dar a medalha no perfil do System.', fonte: 'RI, cap. V, art. 1º, II' },
+    { id: 'zerar', texto: 'Zerar o Ranking Interno.', fonte: 'RI, cap. V, art. 1º, I' }
+  ];
+
+  /* ---------- Tela: Destaque mensal e Ranking zerado ---------- */
+
+  function telaDestaqueMensal(raiz) {
+    var hoje = agoraRef(), ref = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1, 12);
+    var nomeMes = ref.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    var chaveMes = 'destaque-mensal:' + ref.getFullYear() + '-' + ('0' + (ref.getMonth() + 1)).slice(-2);
+    raiz.appendChild(el('p', 'b-tese', 'Cole o topo do Ranking de ' + nomeMes + '. A Central lê o Ranking Interno sozinha. Ela mostra o 1º, pede a sua escolha se houver empate e lista o que fica com você. Ela não dá emblema nem medalha e não zera nada.'));
+
+    var f = el('form', 'b-cartao'), rot = el('label', 'b-campo-texto'), caixa = el('textarea');
+    rot.appendChild(el('span', null, 'Ou cole o topo do Ranking (um por linha)'));
+    caixa.rows = 6;
+    caixa.spellcheck = false;
+    caixa.placeholder = '1. Teste001a 120\n2. Teste002b 98\n3. Teste003c 75';
+    rot.appendChild(caixa);
+    f.appendChild(rot);
+    f.appendChild(el('p', 'b-nota', 'Escreva "nick pontos", um por linha, com a posição na frente se quiser. Se a leitura automática falhar, copie do Ranking Interno e cole aqui.'));
+    var b = botaoComIcone('b-botao', 'olho', 'Ver o destaque');
+    b.type = 'submit';
+    f.appendChild(b);
+    raiz.appendChild(f);
+    regiaoAnuncio(raiz);
+    var origem = el('p', 'b-nota'), denovo = botaoComIcone('b-botao-sec', 'atualizar', 'Ler de novo');
+    denovo.type = 'button';
+    var lugar = el('div');
+    lugar.setAttribute('aria-live', 'polite');
+    raiz.insertBefore(origem, f);
+    raiz.insertBefore(denovo, f);
+    raiz.appendChild(lugar);
+
+    var feitos = leLocal(chaveMes, {}) || {}, escolhido = '';
+
+    function lembretes() {
+      var s = el('section', 'b-cartao'), ul = el('ul', 'b-linhas');
+      s.appendChild(tituloSecao('O que fica com você', 'info'));
+      LEMBRETES_DESTAQUE.forEach(function (l) {
+        var li = el('li', 'b-campo'), marca = el('label', 'b-marcar'), cx = el('input'), tx = el('span', 'b-linha-texto');
+        cx.type = 'checkbox';
+        cx.checked = !!feitos[l.id];
+        cx.addEventListener('change', function () { if (cx.checked) feitos[l.id] = true; else delete feitos[l.id]; guardaLocal(chaveMes, feitos); });
+        tx.appendChild(el('span', 'b-nick', l.texto));
+        tx.appendChild(el('span', 'b-linha-sub', l.fonte));
+        marca.appendChild(cx);
+        marca.appendChild(tx);
+        li.appendChild(marca);
+        ul.appendChild(li);
+      });
+      s.appendChild(ul);
+      return s;
+    }
+
+    function desenha(lido) {
+      lugar.textContent = '';
+      if (lido.erros.length) {
+        var eu = el('ul', 'b-linhas');
+        lido.erros.forEach(function (e) { eu.appendChild(el('li', 'b-erro', 'Linha ' + e.linha + ': ' + e.motivo)); });
+        lugar.appendChild(eu);
+      }
+      var d = destaqueDoMes(lido.linhas);
+      if (!d.topo.length) { lugar.appendChild(vazio('info', 'Sem destaque', 'Cole ao menos um nick com pontos acima de zero.')); lugar.appendChild(lembretes()); return; }
+      var cartao = el('section', 'b-cartao');
+      if (d.empate && d.topo.indexOf(escolhido) < 0) {
+        cartao.appendChild(tituloSecao('Empate no 1º lugar', 'balanca'));
+        cartao.appendChild(el('p', null, d.topo.length + ' pessoas com ' + d.pontos + ' pontos. A Central não desempata: escolha quem é o Instrutor do Mês.'));
+        var ul = el('ul', 'b-linhas');
+        d.topo.forEach(function (nick) {
+          var li = el('li', 'b-campo'), bt = botaoComIcone('b-botao-sec', 'certo', 'Escolher ' + nick);
+          bt.type = 'button';
+          bt.addEventListener('click', function () { escolhido = nick; desenha(lido); anuncia(nick + ' escolhido como Instrutor do Mês.'); });
+          li.appendChild(el('span', 'b-nick', nick));
+          li.appendChild(bt);
+          ul.appendChild(li);
+        });
+        cartao.appendChild(ul);
+        lugar.appendChild(cartao);
+        return;
+      }
+      var nick = d.empate ? escolhido : d.topo[0];
+      cartao.appendChild(tituloSecao('Instrutor do Mês de ' + nomeMes, 'estrela'));
+      cartao.appendChild(el('p', 'b-nick', nick));
+      cartao.appendChild(el('p', 'b-nota', d.pontos + ' pontos' + (d.empate ? ', escolhido entre ' + d.topo.length + ' empatados' : '')));
+      cartao.appendChild(botaoCopiar('o nick ' + nick, function () { return nick; }, 'Copiar o nick'));
+      lugar.appendChild(cartao);
+      var pod = el('section', 'b-cartao'), pl = el('ul', 'b-lista');
+      pod.appendChild(tituloSecao('Os três primeiros', 'estrela'));
+      d.podio.forEach(function (p) { var li = el('li'); li.appendChild(el('span', null, p.posicao + 'º ' + p.nick)); li.appendChild(el('span', 'b-pts', p.pontos + ' pontos')); pl.appendChild(li); });
+      pod.appendChild(pl);
+      pod.appendChild(el('p', 'b-nota', 'O Regimento só dá prêmio ao 1º (emblema por 30 dias e medalha). O tópico do Ranking ainda cita HC para o 1º e câmbios para o 2º e o 3º: confirme com a Liderança qual vale.'));
+      lugar.appendChild(pod);
+      lugar.appendChild(lembretes());
+      lugar.appendChild(el('p', 'b-nota', 'O texto do post do Diário Oficial ainda não tem modelo na Central: o nome e os pontos estão prontos para você usar no post.'));
+    }
+
+    f.addEventListener('submit', function (e) { e.preventDefault(); escolhido = ''; origem.textContent = 'Texto colado por você.'; desenha(rankingDoTexto(caixa.value)); });
+
+    /* Leitura automática do h385; falhou, fica a caixa de colar. */
+    function le() {
+      origem.textContent = 'Lendo o Ranking Interno...';
+      denovo.disabled = true;
+      lerRankingDoH385().then(function (html) {
+        var lido = rankingDoHtml(html);
+        if (!lido.linhas.length) throw new Error('vazio');
+        var h = agoraRef();
+        origem.textContent = 'Lido do Ranking Interno às ' + doisDigitos(h.getHours()) + ':' + doisDigitos(h.getMinutes()) + ' de ' + doisDigitos(h.getDate()) + '/' + doisDigitos(h.getMonth() + 1) + '.';
+        caixa.value = lido.linhas.map(function (x) { return x.nick + ' ' + x.pontos; }).join('\n');
+        escolhido = '';
+        desenha(lido);
+      }, function () { return Promise.reject(); }).catch(function () {
+        origem.textContent = 'Não deu para ler o Ranking Interno. Abra o Ranking pelo fórum, copie o Ranking e cole abaixo.';
+      }).then(function () { denovo.disabled = false; });
+    }
+    denovo.addEventListener('click', le);
+    le();
+  }
+
+  TELAS['destaque-mensal'] = telaDestaqueMensal;
+  /* Documentação: Ouvidoria dos INS (t33708), vereditos e pontos dos projetos, implementação.
+     A conta mora no script/Consulta.gs (propostasDoTopico, fiscalizaOuvidoria, vereditosDaSemana...). Aqui só se lê a página,
+     se desenha e se guarda a marca no navegador. A Central não carimba post, não lança ponto no Ranking e não grava
+     em planilha: quem faz isso é a pessoa escalada. Sem rede nova: só o fórum, na mesma origem (GET), e o que a pessoa cola. */
+
+  var TOPICO_OUVIDORIA = 33708;
+  var URL_OUVIDORIA = FORUM + 't' + TOPICO_OUVIDORIA + '-';
+
+  /* Na prévia, as páginas e o h380 são de mentira (dados/exemplo-documentacao.json, nicks inventados). */
+  function exemploDocumentacao() {
+    return fetch('dados/exemplo-documentacao.json').then(function (r) { return r.json(); });
+  }
+
+  /* O texto de cada post de uma página do tópico. Os seletores são os do fórum (phpBB/Forumotion); sem nenhum,
+     vale o texto da página inteira e o Consulta.gs separa pelos "Nick:". */
+  function postsDaPagina(html) {
+    var p = textoDoHtml(html), seletores = ['.post .content', '.postbody .content', 'div.post'], achados = [];
+    for (var i = 0; i < seletores.length && !achados.length; i++) achados = [].slice.call(p.doc.querySelectorAll(seletores[i]));
+    return achados.length ? achados.map(function (e) { return e.textContent; }) : [p.texto];
+  }
+
+  /* As três últimas páginas da Ouvidoria, da mais antiga para a mais nova. Só GET. */
+  function lerOuvidoria() {
+    var prefixo = '/t' + TOPICO_OUVIDORIA;
+    return lerPagina(prefixo + '-').then(function (html) {
+      var p = textoDoHtml(html), maior = 0;
+      [].slice.call(p.doc.querySelectorAll('a[href*="' + prefixo + 'p"]')).forEach(function (a) {
+        var m = (a.getAttribute('href') || '').match(new RegExp(prefixo + 'p(\\d+)'));
+        if (m && +m[1] > maior) maior = +m[1];
+      });
+      var pedidos = [maior ? lerPagina(prefixo + 'p' + maior + '-') : Promise.resolve(html)];
+      for (var k = 1; k <= 2; k++) if (maior - 10 * k > 0) pedidos.push(lerPagina(prefixo + 'p' + (maior - 10 * k) + '-'));
+      return Promise.all(pedidos);
+    }).then(function (paginas) {
+      var posts = [];
+      paginas.reverse().forEach(function (h) { posts = posts.concat(postsDaPagina(h)); });
+      return posts;
+    });
+  }
+
+  /* Campo para colar o texto quando a Central não consegue ler sozinha (fora do fórum ou fórum fora do ar). */
+  function areaColar(rotulo, botao, aoConferir) {
+    var c = el('div', 'b-cartao');
+    var r = el('label', 'b-campo-texto');
+    r.appendChild(el('span', null, rotulo));
+    var t = el('textarea');
+    t.setAttribute('autocomplete', 'off');
+    t.setAttribute('spellcheck', 'false');
+    r.appendChild(t);
+    c.appendChild(r);
+    var b = botaoComIcone('b-botao', 'confere', botao);
+    b.type = 'button';
+    b.addEventListener('click', function () { aoConferir(t.value); });
+    c.appendChild(b);
+    return c;
+  }
+
+  /* Quinta: fiscalização da Ouvidoria. */
+  function telaOuvidoria(raiz) {
+    raiz.appendChild(el('p', 'b-tese', 'A Central lê as últimas páginas da Ouvidoria e confere a numeração. Quem posta o aviso é você.'));
+    regiaoAnuncio(raiz);
+    var lugar = el('div');
+    raiz.appendChild(lugar);
+    lugar.appendChild(el('p', 'b-vazio', 'Lendo a Ouvidoria no fórum.'));
+    var exemplo = estado.dados && estado.dados.exemplo;
+    var leitura = exemplo ? exemploDocumentacao().then(function (d) { return d.ouvidoria; }) : lerOuvidoria();
+    leitura.then(function (posts) { mostra(posts, ''); }, function () {
+      mostra(null, 'Não deu para ler a Ouvidoria no fórum (fora do ar, ou esta página não está no fórum). Abra o tópico, copie o texto das últimas páginas e cole abaixo.');
+    });
+
+    function mostra(posts, erro) {
+      lugar.textContent = '';
+      if (erro) lugar.appendChild(el('p', 'b-nota b-erro', erro));
+      if (!posts) {
+        lugar.appendChild(areaColar('Texto das últimas páginas da Ouvidoria', 'Conferir a numeração', function (t) {
+          if (!t.trim()) return;
+          mostra(t, '');
+        }));
+        lugar.appendChild(linkOuvidoria());
+        return;
+      }
+      var itens = propostasDoTopico(posts), f = fiscalizaOuvidoria(itens);
+      if (f.proximo == null) {
+        lugar.appendChild(vazio('info', 'Não achei proposta com formulário', 'Nada para conferir neste trecho. Abra o tópico e confira a mão.', linkOuvidoria()));
+        return;
+      }
+      lugar.appendChild(numeros([['Última ordem', f.ultima], ['Próximo número', f.proximo], ['Faltando', f.faltando.length], ['Repetidas', f.repetidas.length], ['Sem formulário', f.semFormulario.length]]));
+      lugar.appendChild(el('p', 'b-nota', 'Li as ordens de ' + f.primeira + ' a ' + f.ultima + '. Uma ordem que falta pode estar numa página que a Central não leu: confira no tópico antes de cobrar.'));
+      if (f.faltando.length) {
+        var c1 = el('section', 'b-cartao');
+        c1.appendChild(tituloSecao('Ordem que falta', 'aviso'));
+        c1.appendChild(el('p', null, listaEmTexto_(f.faltando)));
+        c1.appendChild(botaoCopiar('as ordens que faltam', function () { return f.faltando.join(', '); }, 'Copiar a lista'));
+        lugar.appendChild(c1);
+      }
+      if (f.repetidas.length) {
+        var c2 = el('section', 'b-cartao');
+        c2.appendChild(tituloSecao('Ordem repetida', 'aviso'));
+        f.repetidas.forEach(function (r) { c2.appendChild(el('p', null, r.ordem + ': ' + listaEmTexto_(r.nicks))); });
+        lugar.appendChild(c2);
+      }
+      if (f.semFormulario.length) {
+        var c3 = el('section', 'b-cartao');
+        c3.appendChild(tituloSecao('Post sem o formulário', 'aviso'));
+        f.semFormulario.forEach(function (s) { c3.appendChild(el('p', null, s.trecho)); });
+        lugar.appendChild(c3);
+      }
+      if (f.semTipo.length) {
+        var c4 = el('section', 'b-cartao');
+        c4.appendChild(tituloSecao('Tipo sem marca, ou com mais de uma', 'aviso'));
+        c4.appendChild(el('p', null, 'Ordem ' + listaEmTexto_(f.semTipo) + '. O tipo decide os pontos do domingo: confira no post.'));
+        lugar.appendChild(c4);
+      }
+      if (!f.faltando.length && !f.repetidas.length && !f.semFormulario.length && !f.semTipo.length) {
+        lugar.appendChild(el('p', 'b-nota b-ok', 'Numeração em ordem neste trecho.'));
+      }
+      lugar.appendChild(el('p', 'b-nota', 'Projeto ' + f.porTipo['Projeto'] + ', Sugestão ' + f.porTipo['Sugestão'] + ', Alteração/Correção ' + f.porTipo['Alteração/Correção'] + '.'));
+      lugar.appendChild(cartaoAviso(f));
+      lugar.appendChild(linkOuvidoria());
+    }
+  }
+
+  function linkOuvidoria() {
+    return botaoLink(URL_OUVIDORIA, 'Abrir a Ouvidoria no fórum', 'mensagem');
+  }
+
+  /* O aviso do fiscal com o próximo número. A marca "postei" fica por número, neste navegador. */
+  function cartaoAviso(f) {
+    var chave = 'ouvidoria-aviso:' + f.proximo, feito = !!leLocal(chave, false);
+    var c = el('section', 'b-cartao');
+    c.appendChild(tituloSecao('Aviso do fiscal', 'mensagem'));
+    c.appendChild(el('p', 'b-nota' + (f.precisaAviso ? ' b-erro' : ''), f.precisaAviso
+      ? (f.avisoVisto == null ? 'Não achei aviso do fiscal neste trecho.' : 'O último aviso lido diz ' + f.avisoVisto + '.') + ' Falta postar o aviso com o próximo número, ' + f.proximo + '.'
+      : 'O último aviso já diz ' + f.proximo + '.'));
+    c.appendChild(el('p', null, f.aviso));
+    c.appendChild(el('p', 'b-nota', 'É o texto dos avisos do fiscal no tópico. A formatação do post (BBCode) ainda não está na Central: cole como texto e use a do último aviso.'));
+    var acoes = el('div', 'b-post-acoes');
+    acoes.appendChild(botaoCopiar('o texto do aviso', function () { return f.aviso; }, 'Copiar o aviso'));
+    c.appendChild(acoes);
+    var marca = el('label', 'b-marcar'), caixa = el('input');
+    caixa.type = 'checkbox';
+    caixa.checked = feito;
+    marca.appendChild(caixa);
+    marca.appendChild(el('span', null, 'Postei o aviso com o número ' + f.proximo));
+    caixa.addEventListener('change', function () { guardaLocal(chave, caixa.checked); anuncia(caixa.checked ? 'Aviso marcado como postado.' : 'Aviso desmarcado.'); });
+    c.appendChild(marca);
+    return c;
+  }
+
+  /* A fonte dos vereditos (domingo e quarta): o h380 colado, que fica só neste navegador (rede nova só com decisão do
+     ministério, DECISIONS de 13/12), e a Ouvidoria lida do fórum para ver o carimbo de cada post. Chama aoPronto(dados)
+     com { registros, posts, erro }; `pedeH380` abre de novo o campo de colar. */
+  function fonteDosVereditos(lugar, aoPronto) {
+    var exemplo = estado.dados && estado.dados.exemplo, dados = { registros: leLocal('h380:registros', null), posts: null, erro: '' };
+
+    function pedeH380(erro) {
+      lugar.textContent = '';
+      if (erro) lugar.appendChild(el('p', 'b-nota b-erro', erro));
+      lugar.appendChild(areaColar('Lista de registros da Ouvidoria (o JSON copiado)', 'Usar esta lista', function (t) {
+        var r = registrosDoH380(t);
+        if (!r.length) { pedeH380('Não consegui ler registros nesse texto. Cole o JSON inteiro da lista de registros, com os campos ordem, nick, tipo e veredito.'); return; }
+        dados.registros = r;
+        guardaLocal('h380:registros', r);
+        guardaLocal('h380:colado', new Date().toISOString());
+        lerAOuvidoria();
+      }));
+      lugar.appendChild(el('p', 'b-nota', 'A lista de registros fica só neste navegador. Nenhum dado vai para outro lugar.'));
+    }
+
+    function lerAOuvidoria() {
+      lugar.textContent = '';
+      lugar.appendChild(el('p', 'b-vazio', 'Lendo a Ouvidoria no fórum para ver quem já tem carimbo.'));
+      var leitura = dados.posts ? Promise.resolve(dados.posts) : (exemplo ? exemploDocumentacao().then(function (d) { return d.ouvidoria; }) : lerOuvidoria());
+      leitura.then(function (p) { dados.posts = p; dados.erro = ''; aoPronto(dados); }, function () {
+        dados.posts = [];
+        dados.erro = 'Não deu para ler a Ouvidoria no fórum. Diga a partir de qual ordem é o lote e confira os carimbos no tópico.';
+        aoPronto(dados);
+      });
+    }
+
+    return {
+      inicio: function () {
+        lugar.textContent = '';
+        if (dados.registros) lerAOuvidoria();
+        else if (!exemplo) pedeH380('');
+        else exemploDocumentacao().then(function (d) { dados.registros = registrosDoH380(d.h380); lerAOuvidoria(); });
+      },
+      pedeH380: pedeH380,
+      dados: dados
+    };
+  }
+
+  /* Domingo: vereditos e pontos dos projetos. */
+  function telaVereditos(raiz) {
+    raiz.appendChild(el('p', 'b-tese', 'Cole a lista de registros, e a Central monta os carimbos e os pontos. Carimbar o post, lançar no Ranking e mandar o formulário são com você.'));
+    regiaoAnuncio(raiz);
+    var lugar = el('div');
+    raiz.appendChild(lugar);
+    var exemplo = estado.dados && estado.dados.exemplo;
+    var de = leLocal('vereditos:de', ''), ate = leLocal('vereditos:ate', '');
+    var fonte = fonteDosVereditos(lugar, function () { mostra(); });
+
+    function mostra() {
+      lugar.textContent = '';
+      var d = fonte.dados, v = vereditosDaSemana({ registros: d.registros, propostas: propostasDoTopico(d.posts || []), deOrdem: de, ateOrdem: ate });
+      if (d.erro) lugar.appendChild(el('p', 'b-nota b-erro', d.erro));
+      lugar.appendChild(cartaoLote(v));
+      if (v.precisaDeOrdem) {
+        lugar.appendChild(vazio('info', v.motivo === 'tudo-carimbado' ? 'Todos os posts lidos já têm carimbo' : 'Diga a partir de qual ordem é o lote',
+          v.motivo === 'tudo-carimbado' ? 'Para ver os pontos de um lote já carimbado, escolha a ordem inicial acima.' : 'Sem a Ouvidoria lida, a Central não sabe qual é o lote desta semana.'));
+        return;
+      }
+      var aprov = v.linhas.filter(function (l) { return l.aprovado; }).length;
+      lugar.appendChild(numeros([['Ordens do lote', v.linhas.length], ['Aprovadas', aprov], ['Reprovadas', v.linhas.length - aprov], ['Pontos', v.total], ['Sem carimbo', v.semCarimbo.length]]));
+      var estadoSemana = el('div', 'b-estado');
+      estadoSemana.appendChild(v.fechada ? selo('Todos carimbados', 'hoje') : selo('Falta carimbar ' + (v.linhas.length - v.linhas.filter(function (l) { return l.situacao === 'carimbado'; }).length), 'obra'));
+      lugar.appendChild(estadoSemana);
+      if (v.pendentes.length) lugar.appendChild(el('p', 'b-nota', 'Ainda pendentes na lista de registros (ficam para a próxima semana): ordem ' + listaEmTexto_(v.pendentes) + '.'));
+      if (v.acimaDoTopico.length) lugar.appendChild(el('p', 'b-nota', 'Deixei de fora ' + v.acimaDoTopico.length + ' registro(s) da lista com ordem acima de ' + v.ateOrdem + ' (outra numeração).'));
+      lugar.appendChild(tituloSecao('1. Carimbo em cada post da Ouvidoria', 'confere'));
+      var ul = el('ul', 'b-linhas');
+      v.linhas.forEach(function (l) { ul.appendChild(linhaVeredito(l)); });
+      lugar.appendChild(ul);
+      lugar.appendChild(el('p', 'b-nota', 'Cada carimbo vai no fim do próprio post, depois de uma linha em branco. Conferir que o post renderiza o carimbo antes do formulário.'));
+      lugar.appendChild(cartaoPontos(v));
+      lugar.appendChild(cartaoProva(v));
+      lugar.appendChild(linkOuvidoria());
+    }
+
+    /* "A partir da ordem" e "até a ordem": a Central sugere, a pessoa pode trocar. */
+    function cartaoLote(v) {
+      var c = el('section', 'b-cartao');
+      c.appendChild(tituloSecao('Lote da semana', 'lista'));
+      var campos = el('div', 'b-campo');
+      function campo(rotulo, valor, grava) {
+        var r = el('label', 'b-campo-num');
+        r.appendChild(el('span', null, rotulo));
+        var i = el('input');
+        i.type = 'number';
+        i.min = '1';
+        i.inputMode = 'numeric';
+        i.value = valor || '';
+        i.addEventListener('change', function () { grava(i.value.trim()); });
+        r.appendChild(i);
+        campos.appendChild(r);
+      }
+      campo('A partir da ordem', de || v.deOrdem, function (x) { de = x; guardaLocal('vereditos:de', x); mostra(); });
+      campo('Até a ordem', ate || v.ateOrdem, function (x) { ate = x; guardaLocal('vereditos:ate', x); mostra(); });
+      c.appendChild(campos);
+      var quando = leLocal('h380:colado', '');
+      c.appendChild(el('p', 'b-nota', 'Lista de registros' + (exemplo ? ' de exemplo' : quando ? ' colada em ' + dataBr(quando.substring(0, 10)) : '') + '. Sem o campo preenchido, a Central começa na primeira ordem decidida que ainda está sem carimbo.'));
+      var nova = botaoComIcone('b-botao-sec', 'colar', 'Colar a lista de novo');
+      nova.type = 'button';
+      nova.addEventListener('click', function () { fonte.pedeH380(''); });
+      c.appendChild(nova);
+      return c;
+    }
+
+    function linhaVeredito(l) {
+      var li = el('li', 'b-cartao');
+      var cab = el('div', 'b-registro-cab');
+      cab.appendChild(tituloSecao('Ordem ' + l.ordem + ': ' + l.nick, 'registro'));
+      cab.appendChild(selo(l.situacao === 'semCarimbo' ? 'Sem carimbo' : l.situacao === 'carimbado' ? 'Carimbado' : 'Post fora das páginas lidas', l.situacao === 'carimbado' ? 'hoje' : 'obra'));
+      li.appendChild(cab);
+      li.appendChild(el('p', 'b-nota', (l.tipo || 'Tipo sem marca') + ', ' + l.veredito.toLowerCase() + (l.pontos ? ', ' + l.pontos + ' pontos' : '')));
+      l.avisos.forEach(function (a) { li.appendChild(el('p', 'b-nota b-erro', a)); });
+      li.appendChild(botaoCopiar('o carimbo da ordem ' + l.ordem, function () { return l.carimbo; }, 'Copiar o carimbo'));
+      return li;
+    }
+
+    /* Pontos no Ranking Interno (h385): categoria CONTRIBUIÇÃO, uma postagem por membro. A marca fica neste navegador. */
+    function cartaoPontos(v) {
+      var chave = 'vereditos:lancado:' + v.deOrdem, feitos = leLocal(chave, {}) || {};
+      var c = el('section', 'b-cartao');
+      c.appendChild(tituloSecao('2. Pontos no Ranking Interno', 'estrela'));
+      if (!v.porAutor.length) { c.appendChild(el('p', 'b-nota', 'Nenhuma proposta aprovada neste lote: nada a lançar.')); return c; }
+      c.appendChild(el('p', 'b-nota', 'Categoria CONTRIBUIÇÃO, uma postagem por membro, com a data da função. Total do lote: ' + v.total + ' pontos.'));
+      var ul = el('ul', 'b-linhas');
+      v.porAutor.forEach(function (a) {
+        var li = el('li', 'b-campo'), marca = el('label', 'b-marcar'), caixa = el('input');
+        caixa.type = 'checkbox';
+        caixa.checked = !!feitos[a.nick];
+        marca.appendChild(caixa);
+        marca.appendChild(el('span', 'b-nick', a.nick + ': ' + a.pontos + ' (' + a.ordens.map(function (o) { return o.ordem + ' ' + o.tipo; }).join(', ') + ')'));
+        caixa.addEventListener('change', function () { if (caixa.checked) feitos[a.nick] = true; else delete feitos[a.nick]; guardaLocal(chave, feitos); });
+        li.appendChild(marca);
+        li.appendChild(botaoCopiar('o nick ' + a.nick, function () { return a.nick; }, 'Copiar o nick'));
+        li.appendChild(botaoCopiar('os pontos de ' + a.nick, function () { return String(a.pontos); }, 'Copiar os pontos'));
+        ul.appendChild(li);
+      });
+      c.appendChild(ul);
+      return c;
+    }
+
+    function cartaoProva(v) {
+      var c = el('section', 'b-cartao');
+      c.appendChild(tituloSecao('3. Prova do Registro de Funções', 'registro'));
+      c.appendChild(el('p', 'b-nota' + (v.fechada ? '' : ' b-erro'), v.fechada
+        ? 'Todos os posts do lote têm carimbo: pode registrar a função.'
+        : 'Ainda falta carimbo em algum post do lote. Só diga que os vereditos estão atualizados na Ouvidoria depois de carimbar todos.'));
+      c.appendChild(el('p', null, v.provaRegistro));
+      c.appendChild(botaoCopiar('a prova da função', function () { return v.provaRegistro; }, 'Copiar a prova'));
+      return c;
+    }
+
+    fonte.inicio();
+  }
+
+  /* Quarta: implementação dos projetos. As aprovadas do último domingo, com o prazo e uma marca por ordem (guardada neste
+     navegador, por domingo). A Central não edita Regimento, tópico, site nem Instrubot, e não escreve o aviso à Liderança. */
+  var FRENTES_IMPLEMENTACAO = [
+    { id: 'forum', nome: 'Tópico ou script no fórum' },
+    { id: 'site', nome: 'Google Sites' },
+    { id: 'lideranca', nome: 'Avisar a Liderança (Instrubot, formulário, regra)' }
+  ];
+
+  function telaImplementacao(raiz) {
+    raiz.appendChild(el('p', 'b-tese', 'As propostas aprovadas no domingo e o prazo de cada uma. Marque a que você implementou ou avisou.'));
+    regiaoAnuncio(raiz);
+    var lugar = el('div');
+    raiz.appendChild(lugar);
+    var hoje = agoraRef(), hojeIso = hoje.getFullYear() + '-' + doisDigitos(hoje.getMonth() + 1) + '-' + doisDigitos(hoje.getDate());
+    var domingo = leLocal('implementacao:domingo', '') || domingoAnterior(hojeIso);
+    var fonte = fonteDosVereditos(lugar, function (d) { mostra(d); });
+
+    function mostra(d) {
+      lugar.textContent = '';
+      if (d.erro) lugar.appendChild(el('p', 'b-nota b-erro', d.erro));
+      var de = leLocal('vereditos:de', ''), ate = leLocal('vereditos:ate', '');
+      var v = vereditosDaSemana({ registros: d.registros, propostas: propostasDoTopico(d.posts || []), deOrdem: de, ateOrdem: ate });
+      var cx = el('section', 'b-cartao'), campos = el('div', 'b-campo'), r = el('label', 'b-campo-texto');
+      r.appendChild(el('span', null, 'Domingo dos vereditos'));
+      var data = el('input');
+      data.type = 'date';
+      data.value = domingo;
+      data.addEventListener('change', function () { if (data.value) { domingo = data.value; guardaLocal('implementacao:domingo', domingo); mostra(d); } });
+      r.appendChild(data);
+      campos.appendChild(r);
+      cx.appendChild(campos);
+      cx.appendChild(el('p', 'b-nota', 'O prazo é ' + PRAZO_IMPLEMENTACAO_DIAS + ' dias depois do veredito. O lote vem da lista de registros colada: ' +
+        (v.precisaDeOrdem ? 'ainda sem lote, abra o domingo e escolha a ordem inicial.' : 'ordens ' + v.deOrdem + ' a ' + v.ateOrdem + '.')));
+      var nova = botaoComIcone('b-botao-sec', 'colar', 'Colar a lista de novo');
+      nova.type = 'button';
+      nova.addEventListener('click', function () { fonte.pedeH380(''); });
+      cx.appendChild(nova);
+      lugar.appendChild(cx);
+      var itens = implementacaoDosProjetos(v.linhas, domingo);
+      if (!itens.length) {
+        lugar.appendChild(vazio('info', 'Nenhuma aprovada neste lote', 'Nada para implementar. Se o lote estiver errado, ajuste o domingo ou a ordem inicial no domingo dos vereditos.'));
+        return;
+      }
+      var chave = 'implementacao:' + domingo, marcas = leLocal(chave, {}) || {};
+      var placar = el('div', 'b-estado');
+      lugar.appendChild(placar);
+      function atualizaPlacar() {
+        var r2 = resumoDaImplementacao(itens, marcas, hojeIso);
+        placar.textContent = '';
+        placar.appendChild(r2.faltam ? selo('Falta ' + r2.faltam + ' de ' + r2.total, 'obra') : selo('Tudo implementado', 'hoje'));
+        if (r2.atrasadas) placar.appendChild(selo(r2.atrasadas + (r2.atrasadas === 1 ? ' passou do prazo' : ' passaram do prazo'), 'erro'));
+      }
+      var ul = el('ul', 'b-linhas');
+      itens.forEach(function (i) {
+        var m = marcas[i.ordem] || (marcas[i.ordem] = { feito: false, frente: 'forum' });
+        var li = el('li', 'b-cartao'), cab = el('div', 'b-registro-cab');
+        cab.appendChild(tituloSecao('Ordem ' + i.ordem + ': ' + i.nick, 'registro'));
+        cab.appendChild(selo('Até ' + dataBr(i.prazo).substring(0, 5), hojeIso > i.prazo && !m.feito ? 'erro' : 'obra'));
+        li.appendChild(cab);
+        li.appendChild(el('p', 'b-nota', (i.tipo || 'Tipo sem marca') + ', ' + i.veredito.toLowerCase()));
+        var rf = el('label', 'b-campo-texto');
+        rf.appendChild(el('span', null, 'Onde implementar'));
+        var sel = el('select');
+        FRENTES_IMPLEMENTACAO.forEach(function (f) { var o = el('option', null, f.nome); o.value = f.id; sel.appendChild(o); });
+        sel.value = m.frente || 'forum';
+        rf.appendChild(sel);
+        li.appendChild(rf);
+        var marca = el('label', 'b-marcar'), caixa = el('input'), rotulo = el('span');
+        caixa.type = 'checkbox';
+        caixa.checked = !!m.feito;
+        marca.appendChild(caixa);
+        marca.appendChild(rotulo);
+        function pinta() { rotulo.textContent = m.frente === 'lideranca' ? 'Avisei a Liderança' : 'Implementada'; }
+        sel.addEventListener('change', function () { m.frente = sel.value; guardaLocal(chave, marcas); pinta(); });
+        caixa.addEventListener('change', function () { m.feito = caixa.checked; guardaLocal(chave, marcas); atualizaPlacar(); anuncia('Ordem ' + i.ordem + (m.feito ? ' marcada.' : ' desmarcada.')); });
+        pinta();
+        li.appendChild(marca);
+        ul.appendChild(li);
+      });
+      lugar.appendChild(ul);
+      atualizaPlacar();
+      lugar.appendChild(el('p', 'b-nota', 'O que mexe no Instrubot só a Liderança ou a administração do fórum altera: escolha "Avisar a Liderança" e mande a mensagem você mesmo. A Central não escreve nem envia o aviso.'));
+    }
+
+    fonte.inicio();
+  }
+
+  TELAS.ouvidoria = telaOuvidoria;
+  TELAS.vereditos = telaVereditos;
+  TELAS.implementacao = telaImplementacao;
+
+  /* Terça e sexta: retificação de erros. A Central de Retificações é um banco fora do fórum (Firebase, no t29019 e no h417):
+     ler dali seria rede nova, sem decisão do ministério. Por isso a tela leva até ela e lembra o caminho; não lê nem confere. */
+  var URL_RETIFICACOES = FORUM + 'h417-';
+  var URL_REGISTRO_FUNCOES = FORUM + 't37295-';
+
+  function telaRetificacao(raiz) {
+    raiz.appendChild(el('p', 'b-tese', 'Os pedidos de retificação ficam na Central de Retificações. Abra, corrija o que for erro de postagem e registre a função.'));
+    var c = el('section', 'b-cartao');
+    c.appendChild(tituloSecao('Central de Retificações', 'registro'));
+    c.appendChild(el('p', 'b-nota', 'O banco dela fica fora do fórum, então a Central do Ministério ainda não lê os pedidos. Quando o ministério decidir ligar essa leitura, a lista aparece aqui.'));
+    c.appendChild(botaoLink(URL_RETIFICACOES, 'Abrir a Central de Retificações', 'registro', 'b-botao'));
+    raiz.appendChild(c);
+    raiz.appendChild(comoFazer('Como fazer', [
+      'Abra a Central de Retificações e veja os pedidos novos.',
+      'Para cada pedido, siga o manual da Documentação. Horário, nick do aluno e link de prints são os erros que mais aparecem nos pedidos.',
+      'Depois de corrigir, registre a função no Registro de Funções.'
+    ]));
+    raiz.appendChild(botaoLink(URL_REGISTRO_FUNCOES, 'Abrir o Registro de Funções', 'registro'));
+  }
+
+  TELAS.retificacao = telaRetificacao;
+
+  /* Finanças, segunda: medalhas de projetos. Mesma fonte dos vereditos do domingo (h380 colado e Ouvidoria lida); a lista
+     é só dos projetos aprovados, com +20, para postar no RCCSystem. Quem posta é a pessoa escalada. */
+  function telaMedalhasProjetos(raiz) {
+    raiz.appendChild(el('p', 'b-tese', 'Quem teve projeto aprovado recebe ' + MEDALHAS_PROJETO + ' medalhas temporárias, postadas no RCCSystem. A lista vem dos vereditos da Documentação.'));
+    regiaoAnuncio(raiz);
+    var lugar = el('div');
+    raiz.appendChild(lugar);
+    var fonte = fonteDosVereditos(lugar, function (d) { mostra(d); });
+
+    function mostra(d) {
+      lugar.textContent = '';
+      if (d.erro) lugar.appendChild(el('p', 'b-nota b-erro', d.erro));
+      var v = vereditosDaSemana({ registros: d.registros, propostas: propostasDoTopico(d.posts || []), deOrdem: leLocal('vereditos:de', ''), ateOrdem: leLocal('vereditos:ate', '') });
+      var m = medalhasProjetos(v.linhas);
+      var nova = botaoComIcone('b-botao-sec', 'colar', 'Colar a lista de novo');
+      nova.type = 'button';
+      nova.addEventListener('click', function () { fonte.pedeH380(''); });
+      if (v.precisaDeOrdem) {
+        lugar.appendChild(vazio('info', 'Ainda sem lote de vereditos', 'Abra "Vereditos e pontos dos projetos" na Documentação e escolha a ordem inicial do lote.', nova));
+        return;
+      }
+      lugar.appendChild(numeros([['Projetos aprovados', m.itens.length], ['Medalhas', m.total]]));
+      lugar.appendChild(el('p', 'b-nota', 'Lote das ordens ' + v.deOrdem + ' a ' + v.ateOrdem + '. O tipo vale o do post da Ouvidoria.'));
+      if (!m.itens.length) {
+        lugar.appendChild(vazio('info', 'Nenhum projeto aprovado neste lote', 'Nada para postar. Sugestão e Alteração/Correção aprovadas rendem pontos no Ranking, não medalha de projeto.', nova));
+        return;
+      }
+      var c = el('section', 'b-cartao');
+      c.appendChild(tituloSecao('Postar no RCCSystem', 'enviar'));
+      var ul = el('ul', 'b-lista');
+      m.itens.forEach(function (i) {
+        var li = el('li');
+        var tx = el('span', 'b-nick', i.nick);
+        tx.appendChild(el('small', null, 'Ordem ' + i.ordem + (i.tema ? ': ' + i.tema : '')));
+        li.appendChild(tx);
+        li.appendChild(el('span', 'b-pts', '+' + i.medalhas));
+        ul.appendChild(li);
+      });
+      c.appendChild(ul);
+      var barra = el('div', 'b-post-acoes');
+      barra.appendChild(botaoCopiar('a lista com nick e medalhas', function () { return m.itens.map(function (i) { return i.nick + '\t+' + i.medalhas; }).join('\n'); }, 'Copiar tudo (nick e medalhas)'));
+      barra.appendChild(botaoCopiar('os nicks', function () { return m.itens.map(function (i) { return i.nick; }).join('\n'); }, 'Copiar os nicks'));
+      c.appendChild(barra);
+      lugar.appendChild(c);
+      if (m.itens.length !== m.porAutor.length) lugar.appendChild(el('p', 'b-nota', 'Quem tem mais de um projeto aparece mais de uma vez; a soma por nick: ' + m.porAutor.map(function (a) { return a.nick + ' +' + a.medalhas; }).join(', ') + '.'));
+      var avisos = v.linhas.filter(function (l) { return l.aprovado && l.avisos.length; });
+      if (avisos.length) lugar.appendChild(el('p', 'b-nota b-erro', 'Confira antes de postar: ' + (avisos.length === 1 ? 'a ordem ' : 'as ordens ') + listaEmTexto_(avisos.map(function (l) { return l.ordem; })) + (avisos.length === 1 ? ' tem' : ' têm') + ' aviso na tela de vereditos.'));
+      lugar.appendChild(el('p', 'b-nota', 'O Regimento diz "projeto aprovado" (cap. IV, art. 7º) e, em outro artigo, "proposta aprovada" (cap. II, art. 2º, IV). A Central conta só o tipo Projeto, e "Aprovado com correção" conta. Se as Finanças disserem outra coisa, a regra muda numa linha.'));
+      lugar.appendChild(nova);
+    }
+
+    fonte.inicio();
+  }
+
+  TELAS['medalhas-projetos'] = telaMedalhasProjetos;
+  /* ---------- Administração: Atualização do System e erros (spec administracao-system-e-erros) ----------
+     O servidor (script/Administracao.gs) acha os erros do Relatório de Aulas e manda o dia (par ou ímpar), os escalados e o
+     resumo de cada erro em `estado.dados.adm`. A Central só lista e copia: quem lança no RCCSystem, corrige a planilha e
+     manda a MP é a pessoa da Administração. */
+
+  var ROTULO_ERRO = { sem_dono: 'Sem dono', nick_corrigido: 'Nick corrigido', aula_desconhecida: 'Aula desconhecida', repetida: 'Linha repetida', aprovados_vazio: 'Sem aprovados' };
+  var SELO_ERRO = { sem_dono: 'erro', nick_corrigido: 'obra', aula_desconhecida: 'erro', repetida: 'obra', aprovados_vazio: 'erro' };
+
+  function diasAntes(iso, n) {
+    var d = new Date(iso + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().substring(0, 10);
+  }
+
+  function telaSystem(raiz) {
+    var a = estado.dados && estado.dados.adm;
+    if (!a) { raiz.appendChild(vazio('aviso', 'Sem os erros do período', 'O servidor não mandou o Relatório de Aulas. Recarregue a página; se continuar, avise a liderança.')); return; }
+    var desde = estado.desde && estado.desde >= diasAntes(a.hoje, 31) && estado.desde <= a.hoje ? estado.desde : a.inicio;
+    var erros = a.erros.filter(function (e) { return e.data >= desde; });
+
+    var dia = el('section', 'b-cartao'), cab = el('div', 'b-registro-cab');
+    cab.appendChild(tituloSecao('Hoje é dia ' + Number(a.hoje.substring(8, 10)), 'calendario'));
+    cab.appendChild(selo(a.paridade === 'par' ? 'Dia par' : 'Dia ímpar', '', 'calendario'));
+    dia.appendChild(cab);
+    dia.appendChild(el('p', 'b-nota', a.escalados.length ? 'Escalados na Administração neste mês: ' + a.escalados.join(', ') + '.' : 'A escala deste mês não tem ninguém na Administração.'));
+    dia.appendChild(el('p', 'b-nota', 'Par ou ímpar é o dia do mês. Quem fica com o dia par, quem fica com o ímpar e quem cobre a falta o ministro combina: a Central não decide.'));
+    raiz.appendChild(dia);
+
+    var form = el('form', 'b-cartao'), rotulo = el('label', 'b-campo-texto'), campo = el('input'), nota = el('p', 'b-nota');
+    form.noValidate = true;
+    rotulo.appendChild(el('span', null, 'Conferir os registros desde'));
+    campo.type = 'date';
+    campo.value = desde;
+    campo.min = diasAntes(a.hoje, 31);
+    campo.max = a.hoje;
+    rotulo.appendChild(campo);
+    form.appendChild(rotulo);
+    nota.setAttribute('role', 'status');
+    nota.textContent = 'Padrão: desde ontem. Dá para voltar até 31 dias.';
+    form.appendChild(nota);
+    var ir = botaoComIcone('b-botao', 'confere', 'Conferir');
+    ir.type = 'submit';
+    form.appendChild(ir);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(campo.value) || campo.value < campo.min || campo.value > campo.max) {
+        nota.textContent = 'Escolha um dia entre ' + dataBr(campo.min) + ' e ' + dataBr(campo.max) + '.';
+        nota.className = 'b-nota b-erro';
+        campo.setAttribute('aria-invalid', 'true');
+        campo.focus();
+        return;
+      }
+      estado.desde = campo.value;
+      ir.disabled = true;
+      ir.setAttribute('aria-busy', 'true');
+      carregar().then(function (d) {
+        if (d.precisaChave) { iniciar(); return; }
+        if (d.erro) throw new Error(d.erro);
+        estado.dados = d;
+        navegar();
+      }).catch(function (x) {
+        ir.disabled = false;
+        ir.removeAttribute('aria-busy');
+        nota.textContent = 'Não deu para conferir: ' + x.message;
+        nota.className = 'b-nota b-erro';
+      });
+    });
+    raiz.appendChild(form);
+
+    raiz.appendChild(numeros([['Erros', erros.length], ['Desde', dataBr(desde).substring(0, 5)]]));
+    regiaoAnuncio(raiz);
+    if (erros.some(function (e) { return e.mp && e.mp.pendente; })) raiz.appendChild(el('p', 'b-nota', 'O modelo da MP do ministério ainda não foi dado à Central. Cada erro traz o resumo para você colar na sua MP.'));
+    raiz.appendChild(el('p', 'b-nota', 'Quem saiu da polícia aparece como "sem dono": confira antes de mandar a MP.'));
+    if (!erros.length) raiz.appendChild(vazio('confere', 'Nenhum erro neste período', 'O Relatório de Aulas não tem erro de ' + dataBr(desde) + ' até ' + dataBr(a.hoje) + '.'));
+    var ul = el('ul', 'b-negativos');
+    erros.forEach(function (e) {
+      var li = el('li', 'b-cartao'), topo = el('div', 'b-registro-cab');
+      topo.appendChild(tituloSecao('Linha ' + e.linha + ' · ' + dataBr(e.data).substring(0, 5), 'aviso'));
+      topo.appendChild(selo(ROTULO_ERRO[e.tipo] || e.tipo, SELO_ERRO[e.tipo]));
+      li.appendChild(topo);
+      li.appendChild(el('p', null, e.resumo));
+      var pendente = !e.mp || e.mp.pendente;
+      li.appendChild(botaoCopiar(pendente ? 'o resumo do erro da linha ' + e.linha : 'a MP do erro da linha ' + e.linha, function () { return pendente ? e.resumo : e.mp.texto; }, pendente ? 'Copiar o resumo' : 'Copiar a MP'));
+      ul.appendChild(li);
+    });
+    raiz.appendChild(ul);
+    raiz.appendChild(el('p', 'b-nota', 'O RCCSystem pede login e a Central não o lê: o que lançar nele você segue pelo manual.'));
+  }
+
+  TELAS.system = telaSystem;
+  /* Telas que leem a listagem dos INS e os requerimentos do t31847: Atualização (listagem e advertências), Segurança
+     (fiscalização) e Finanças (saídas precoces). A conta mora no script/Listagem.gs (leRequerimentos,
+     cruzaRequerimentos, mudancasNaListagem, saidasPrecoces...). Aqui só se lê o fórum e se desenha.
+     Só leitura: a listagem vem do servidor (nick, cargo, entrada, promoção e licenças) e o t31847 é lido pela página,
+     por GET, na mesma origem (DECISIONS, 07/12, como a fiscalização dos negativos). Nada é gravado nem postado. */
+
+  var TOPICO_REQUERIMENTOS = 31847;
+  var ROTULO_REQ = {
+    entrada: 'Entrada', saida: 'Saída', expulsao: 'Expulsão', licenca: 'Licença', prolongamento: 'Prolongamento de licença',
+    retorno: 'Retorno de licença', promocao: 'Promoção', rebaixamento: 'Rebaixamento', reintegracao: 'Reintegração',
+    migracao: 'Migração de corpo', advertencia: 'Advertência', observacao: 'Observação', capacitacao: 'Capacitação',
+    fiscalizacao: 'Fiscalização', comentario: 'Resposta', ilegivel: 'Fora do modelo'
+  };
+
+  function hojeIso() { var d = agoraRef(); return d.getFullYear() + '-' + doisDigitos(d.getMonth() + 1) + '-' + doisDigitos(d.getDate()); }
+
+  /* As últimas PAGINAS_REQUERIMENTOS páginas do t31847 como texto, da mais antiga para a mais nova. Na prévia, o texto de
+     exemplo do exemplo.json. A leitura fica guardada até a pessoa pedir de novo. */
+  function lerRequerimentosDoForum(denovo) {
+    if (estado.dados && estado.dados.exemplo) return Promise.resolve(estado.dados.requerimentos || '');
+    if (estado.requerimentos && !denovo) return estado.requerimentos;
+    var prefixo = '/t' + TOPICO_REQUERIMENTOS;
+    estado.requerimentos = lerPagina(prefixo + '-').then(function (html) {
+      var maior = 0;
+      [].slice.call(textoDoHtml(html).doc.querySelectorAll('a[href*="' + prefixo + 'p"]')).forEach(function (a) {
+        var m = (a.getAttribute('href') || '').match(new RegExp(prefixo + 'p(\\d+)'));
+        if (m && +m[1] > maior) maior = +m[1];
+      });
+      if (!maior) return [html];
+      var pedidos = [];
+      for (var i = 0; i < PAGINAS_REQUERIMENTOS && maior - 10 * i >= 0; i++) {
+        var d = maior - 10 * i;
+        pedidos.push(d ? lerPagina(prefixo + 'p' + d + '-') : Promise.resolve(html));
+      }
+      return Promise.all(pedidos).then(function (p) { return p.reverse(); });
+    }).then(function (paginas) {
+      return paginas.map(function (h) { return textoDoHtml(h).texto; }).join('\n');
+    });
+    estado.requerimentos.catch(function () { estado.requerimentos = null; });
+    return estado.requerimentos;
+  }
+
+  function linkForum(caminho, texto) {
+    return botaoLink(FORUM + caminho, texto, 'registro');
+  }
+
+  function semListagem(raiz) {
+    if (estado.dados && estado.dados.listagem) return false;
+    raiz.appendChild(vazio('aviso', 'Sem a listagem', 'O servidor não mandou a listagem dos INS. Toque em Atualizar; se continuar, avise a liderança.', botaoAtualizar()));
+    return true;
+  }
+
+  /* Uma linha por nick: o nick, o que o pedido era e o motivo. A data (se o post trouxe) fica à direita. */
+  function linhasDeRequerimento(itens) {
+    var ul = el('ul', 'b-lista');
+    itens.forEach(function (x) {
+      var li = el('li');
+      var txt = el('div');
+      txt.appendChild(el('span', 'b-nick', x.nick || ROTULO_REQ[x.tipo] || 'Sem nick'));
+      var sub = (x.nick ? ROTULO_REQ[x.tipo] + ' · ' : '') + (x.motivo || '');
+      if (sub) txt.appendChild(el('small', null, sub));
+      if (x.texto) txt.appendChild(el('small', null, x.texto));
+      li.appendChild(txt);
+      var dir = el('span', 'b-pts');
+      if (x.depoisDaAtualizacao) dir.appendChild(selo('Novo', 'obra'));
+      li.appendChild(dir);
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function grupoDeRequerimentos(titulo, itens, aberto, nota) {
+    if (aberto) {
+      var s = el('section', 'b-cartao');
+      var cab = el('div', 'b-registro-cab');
+      cab.appendChild(tituloSecao(titulo, 'lista'));
+      cab.appendChild(selo(itens.length + (itens.length === 1 ? ' item' : ' itens'), itens.length ? 'erro' : 'hoje'));
+      s.appendChild(cab);
+      if (nota) s.appendChild(el('p', 'b-nota', nota));
+      s.appendChild(itens.length ? linhasDeRequerimento(itens) : el('p', 'b-vazio', 'Nada por aqui.'));
+      return s;
+    }
+    var d = el('sl-details');
+    resumo(d, titulo + ' (' + itens.length + ')', 'lista');
+    d.appendChild(itens.length ? linhasDeRequerimento(itens) : el('p', 'b-vazio', 'Nada por aqui.'));
+    return d;
+  }
+
+  /* Atualização, todo dia: os requerimentos novos contra a listagem, e a paridade do dia. */
+  function telaAtualizacao(raiz) {
+    var hoje = hojeIso();
+    raiz.appendChild(el('p', 'b-tese', 'Os requerimentos novos do tópico de requerimentos contra a listagem. A Central só aponta o que falta: quem edita a listagem e o quadro é você.'));
+    raiz.appendChild(numeros([['Hoje', ddmm(agoraRef())], ['Dia do mês', paridadeDoDia(hoje)]]));
+    raiz.appendChild(el('p', 'b-nota', 'A escala lida não diz quem fica com os dias pares e quem fica com os ímpares: confira na escala do mês de quem é hoje.'));
+    if (semListagem(raiz)) return;
+    var lista = estado.dados.listagem, lugar = el('div');
+    var acoes = el('div', 'b-cab-acoes');
+    acoes.appendChild(botaoAtualizar());
+    acoes.appendChild(linkForum('t' + TOPICO_REQUERIMENTOS + '-', 'Abrir o tópico de requerimentos'));
+    raiz.appendChild(acoes);
+    lugar.appendChild(el('p', 'b-vazio', 'Lendo os requerimentos no fórum.'));
+    raiz.appendChild(lugar);
+    lerRequerimentosDoForum().then(function (texto) { mostra(texto, ''); }, function () { mostra('', 'Não deu para ler o tópico de requerimentos no fórum. Abra o tópico pelo link acima e confira à mão.'); });
+
+    function mostra(texto, erro) {
+      lugar.textContent = '';
+      if (erro) { lugar.appendChild(el('p', 'b-nota b-erro', erro)); return; }
+      var reqs = leRequerimentos(texto), r = cruzaRequerimentos(reqs, lista, { hoje: hoje });
+      lugar.appendChild(numeros([['Falta aplicar', r.falta.length], ['Já aplicado', r.aplicado.length], ['Não deu para ler', r.ilegivel.length]]));
+      lugar.appendChild(el('p', 'b-nota', r.ultimaAtualizacao
+        ? 'Última "Atualização realizada" no tópico: ' + (r.ultimaAtualizacao.sigla || 'sem sigla') + '. O que veio depois dela leva o selo Novo.'
+        : 'Não achei nenhuma "Atualização realizada" nas páginas lidas: tudo o que aparece pode ser novo.'));
+      if (!reqs.length) { lugar.appendChild(vazio('info', 'Nenhum requerimento nas páginas lidas', 'O fórum abriu, mas não achei nenhum post de requerimento. Confira o tópico.')); return; }
+      lugar.appendChild(grupoDeRequerimentos('Falta aplicar', r.falta, true, 'Pedidos que a listagem ainda não mostra.'));
+      if (r.ilegivel.length) lugar.appendChild(grupoDeRequerimentos('Não deu para ler', r.ilegivel, true, 'Posts fora do modelo dos requerimentos. Leia no tópico.'));
+      lugar.appendChild(grupoDeRequerimentos('Já aplicado', r.aplicado, false));
+      lugar.appendChild(grupoDeRequerimentos('Não mexem na listagem', r.semEfeito, false));
+      if (r.superado.length) lugar.appendChild(grupoDeRequerimentos('Trocado por pedido mais novo', r.superado, false));
+      lugar.appendChild(blocoQuadro(lista, r.advertencias || []));
+      lugar.appendChild(el('p', 'b-nota', 'Leu as últimas ' + PAGINAS_REQUERIMENTOS + ' páginas do tópico. Se o pedido que você procura é mais antigo, abra o tópico.'));
+    }
+  }
+
+  TELAS.listagem = telaAtualizacao;
+
+  /* Quadro de advertências (t38418): a pessoa cola o quadro, a Central diz quem está na listagem e quais advertências do
+     tópico ainda faltam nele. O formato colado não tem exemplo real: o nick é o primeiro campo de cada linha. */
+  function blocoQuadro(lista, advertencias) {
+    var s = el('section', 'b-cartao');
+    s.appendChild(tituloSecao('Quadro de advertências', 'aviso'));
+    s.appendChild(el('p', 'b-nota', 'Cole aqui o quadro de advertências (uma advertência por linha, com o nick no começo). Nada é salvo nem enviado.'));
+    var ta = el('textarea');
+    ta.setAttribute('aria-label', 'Quadro de advertências colado');
+    ta.placeholder = 'Nick;Motivo;Período';
+    var saida = el('div');
+    ta.addEventListener('input', function () {
+      saida.textContent = '';
+      if (!ta.value.trim()) return;
+      var q = leQuadro(ta.value), c = cruzaQuadro(q, lista, advertencias);
+      saida.appendChild(numeros([['Linhas lidas', q.length], ['Fora da listagem', c.foraDaListagem.length], ['Faltam no quadro', c.faltamNoQuadro.length]]));
+      saida.appendChild(cartaoLista('Faltam no quadro', c.faltamNoQuadro, function (x) { return x.motivo || 'Advertência no tópico de requerimentos'; }, 'O quadro já tem todas as advertências lidas.'));
+      saida.appendChild(cartaoLista('Fora da listagem', c.foraDaListagem, function (x) { return 'Está no quadro, mas não na listagem: ' + x.linha; }, 'Todos do quadro estão na listagem.'));
+    });
+    s.appendChild(ta);
+    s.appendChild(saida);
+    return s;
+  }
+
+  /* Campo de data "desde" (AAAA-MM-DD) que a pessoa pode mudar; devolve o <label> e uma função que lê o valor. */
+  function campoDesde(inicial, aoMudar) {
+    var lab = el('label', 'b-campo-texto');
+    lab.appendChild(el('span', null, 'Desde quando (AAAA-MM-DD)'));
+    var inp = el('input');
+    inp.type = 'text';
+    inp.value = inicial;
+    inp.inputMode = 'numeric';
+    inp.maxLength = 10;
+    inp.addEventListener('change', function () { if (/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) aoMudar(inp.value); });
+    lab.appendChild(inp);
+    return lab;
+  }
+
+  function listaSimples(itens, linha) {
+    var ul = el('ul', 'b-lista');
+    itens.forEach(function (x) {
+      var li = el('li'), txt = el('div');
+      txt.appendChild(el('span', 'b-nick', x.nick));
+      var sub = linha(x);
+      if (sub) txt.appendChild(el('small', null, sub));
+      li.appendChild(txt);
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function cartaoLista(titulo, itens, linha, vazioTexto) {
+    var s = el('section', 'b-cartao'), cab = el('div', 'b-registro-cab');
+    cab.appendChild(tituloSecao(titulo, 'lista'));
+    cab.appendChild(selo(String(itens.length), itens.length ? 'obra' : 'hoje'));
+    s.appendChild(cab);
+    s.appendChild(itens.length ? listaSimples(itens, linha) : el('p', 'b-vazio', vazioTexto || 'Nada por aqui.'));
+    return s;
+  }
+
+  /* Segurança: Fiscalização. O que mudou na listagem desde o dia de fiscalização anterior (editável). */
+  function telaFiscalizacao(raiz) {
+    var hoje = hojeIso();
+    var dias = [0, 1, 3, 5];
+    raiz.appendChild(el('p', 'b-tese', 'O que mudou na listagem desde a última fiscalização. A Central só lista: quem confere subfórum e grupos é você.'));
+    raiz.appendChild(el('p', 'b-nota', 'Os dias vêm do item 01 do manual da Segurança (domingo, segunda, quarta e sexta). A abertura do mesmo manual fala em quartas e sábados: confirme no manual qual vale.'));
+    if (semListagem(raiz)) return;
+    var lista = estado.dados.listagem, lugar = el('div'), texto = null;
+    var desde = diaAnterior(hoje, dias);
+    raiz.appendChild(campoDesde(desde, function (v) { desde = v; mostra(); }));
+    var acoes = el('div', 'b-cab-acoes');
+    acoes.appendChild(botaoAtualizar());
+    acoes.appendChild(linkForum('h277-', 'Abrir a Ferramenta de Fiscalização'));
+    raiz.appendChild(acoes);
+    raiz.appendChild(lugar);
+    lerRequerimentosDoForum().then(function (t) { texto = t; mostra(); }, function () { texto = ''; mostra('Não deu para ler o tópico de requerimentos: quem saiu pode estar faltando. Entradas e promoções vêm da listagem.'); });
+    mostra();
+
+    function mostra(erro) {
+      lugar.textContent = '';
+      var saidas = texto ? leRequerimentos(texto) : [];
+      var m = mudancasNaListagem(lista, desde, saidas);
+      lugar.appendChild(numeros([['Entraram', m.entrou.length], ['Mudaram de cargo', m.mudouDeCargo.length], ['Saíram', m.saiu.length]]));
+      if (erro) lugar.appendChild(el('p', 'b-nota b-erro', erro));
+      else if (texto === null) lugar.appendChild(el('p', 'b-nota', 'Lendo os pedidos de saída no fórum.'));
+      else if (texto && !leituraCobre(saidas, desde)) lugar.appendChild(el('p', 'b-nota', 'As páginas lidas do tópico de requerimentos podem não chegar até ' + dataBr(desde) + ': confira saídas mais antigas no tópico.'));
+      lugar.appendChild(cartaoLista('Entraram', m.entrou, function (x) { return x.cargo + ' · entrou em ' + dataBr(x.entrada); }));
+      lugar.appendChild(cartaoLista('Mudaram de cargo', m.mudouDeCargo, function (x) { return x.cargo + ' · promoção em ' + dataBr(x.promocao); }));
+      lugar.appendChild(cartaoLista('Saíram', m.saiu, function (x) { return (x.tipo === 'expulsao' ? 'Expulsão' : 'Saída') + (x.cargo ? ' · ' + x.cargo : '') + ' · ' + dataBr(x.data); }, 'Nenhum pedido de saída ou expulsão no período lido.'));
+    }
+  }
+
+  TELAS.fiscalizacao = telaFiscalizacao;
+  /* Finanças: Saídas precoces. Entrada vem da consulta (aba Contador) ou do requerimento de entrada; saída, do t31847. */
+  function telaSaidasPrecoces(raiz) {
+    var hoje = hojeIso();
+    raiz.appendChild(el('p', 'b-tese', 'Saídas com 15 a 29 dias de casa valem -50 medalhas (Regimento, cap. VII, art. 7º). A Central separa quem é precoce de quem não é; o texto do Cofre você escreve.'));
+    var desde = diaAnterior(hoje, [1, 4]), lugar = el('div'), texto = null;
+    raiz.appendChild(campoDesde(desde, function (v) { desde = v; mostra(); }));
+    var acoes = el('div', 'b-cab-acoes');
+    acoes.appendChild(botaoAtualizar());
+    acoes.appendChild(linkForum('t' + TOPICO_REQUERIMENTOS + '-', 'Abrir o tópico de requerimentos'));
+    raiz.appendChild(acoes);
+    raiz.appendChild(lugar);
+    lerRequerimentosDoForum().then(function (t) { texto = t; mostra(); }, function () { texto = ''; mostra('Não deu para ler o tópico de requerimentos no fórum. Abra o tópico pelo link acima e confira à mão.'); });
+    mostra();
+
+    function entradasConhecidas(reqs) {
+      var mapa = entradasDosRequerimentos(reqs), ins = estado.dados && estado.dados.ins && estado.dados.ins.entrada;
+      ((ins && ins.membros) || []).forEach(function (m) { if (m.entrada) mapa[nickChave_(m.nick)] = m.entrada; });
+      return mapa;
+    }
+
+    function mostra(erro) {
+      lugar.textContent = '';
+      if (erro) { lugar.appendChild(el('p', 'b-nota b-erro', erro)); return; }
+      if (texto === null) { lugar.appendChild(el('p', 'b-vazio', 'Lendo os requerimentos no fórum.')); return; }
+      var reqs = leRequerimentos(texto), r = saidasPrecoces(reqs, entradasConhecidas(reqs), desde);
+      lugar.appendChild(numeros([['Precoces (-50)', r.precoces.length], ['Na adaptação', r.adaptacao.length], ['30 dias ou mais', r.longa.length], ['Sem entrada', r.semEntrada.length]]));
+      if (!leituraCobre(reqs, desde)) lugar.appendChild(el('p', 'b-nota', 'As páginas lidas podem não chegar até ' + dataBr(desde) + ': confira saídas mais antigas no tópico.'));
+      lugar.appendChild(cartaoLista('Saídas precoces: -50 medalhas', r.precoces, function (x) { return x.cargo + ' · entrou em ' + dataBr(x.entrada) + ', saiu em ' + dataBr(x.saida) + ' (' + x.dias + ' dias)'; }, 'Nenhuma saída precoce no período.'));
+      lugar.appendChild(cartaoLista('Sem data de entrada', r.semEntrada, function (x) { return 'Saiu em ' + dataBr(x.saida) + '. Procure a entrada na listagem ou no tópico.'; }));
+      lugar.appendChild(cartaoLista('Expulsões, para conferir no Cofre', r.expulsoes, function (x) { return (x.cargo ? x.cargo + ' · ' : '') + 'Data ' + dataBr(x.saida) + '. Sem valor calculado aqui.'; }));
+      lugar.appendChild(grupoTexto('Dentro da adaptação (nada)', r.adaptacao));
+      lugar.appendChild(grupoTexto('30 dias ou mais (não é precoce)', r.longa));
+      lugar.appendChild(el('p', 'b-nota', 'O formato do texto do Cofre ainda não tem fonte: a Central lista e você escreve.'));
+    }
+
+    function grupoTexto(titulo, itens) {
+      var d = el('sl-details');
+      resumo(d, titulo + ' (' + itens.length + ')', 'lista');
+      d.appendChild(itens.length ? listaSimples(itens, function (x) { return 'Entrou em ' + dataBr(x.entrada) + ', saiu em ' + dataBr(x.saida) + ' (' + x.dias + ' dias)'; }) : el('p', 'b-vazio', 'Nada por aqui.'));
+      return d;
+    }
+  }
+
+  TELAS.saidas = telaSaidasPrecoces;
+  /* Como fazer hoje (spec 2026-12-15-mvp-manual): o manual de cada função como ela é feita hoje, porque os manuais do
+     fórum estão desatualizados. Escrito a partir das specs, do DECISIONS.md e das notas do rcc-brain, com a fonte no
+     fim. "Mudou" diz o que o manual antigo manda e o que vale agora; "Confira com o ministério" é o que só o manual
+     antigo diz ou ainda está em aberto. Sem código de tópico no texto (regra 7 do design/DESIGN.md).
+     Os textos ficam em js/guia-*.js, um arquivo por grupo de ministérios, todos em GUIA[id da função]. */
+  var GUIA = {};
+  var CHAVE_GUIA = 'cm-guia-aberto';
+
+  function guiaAbertos() {
+    try { return JSON.parse(localStorage.getItem(CHAVE_GUIA) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function listaGuia(titulo, itens, ordenada) {
+    var frag = document.createDocumentFragment();
+    if (!itens || !itens.length) return frag;
+    frag.appendChild(el('h2', null, titulo));
+    var l = ordenada ? passos(itens) : el('ul');
+    if (!ordenada) itens.forEach(function (t) { l.appendChild(el('li', null, t)); });
+    frag.appendChild(l);
+    return frag;
+  }
+
+  /* Bloco recolhido no topo da tela de função. Fica fechado até a pessoa abrir; depois o navegador lembra. */
+  function blocoGuia(f, m) {
+    var g = GUIA[f.id];
+    if (!g) return null;
+    var d = el('sl-details', 'b-guia');
+    resumo(d, 'Como fazer hoje (' + g.passos.length + ' passos)', 'lampada');
+    if (guiaAbertos()[f.id]) d.setAttribute('open', '');
+    d.appendChild(listaGuia('Passo a passo', g.passos, true));
+    d.appendChild(listaGuia('Mudou em relação ao manual', g.mudou));
+    d.appendChild(listaGuia('Dicas', g.dicas));
+    d.appendChild(listaGuia('Confira com o ministério', g.conferir));
+    d.appendChild(el('p', 'b-nota', 'Fonte: ' + g.fonte + '.'));
+    /* Único link do manual na tela (pedido do Lucas, 17/12: o mínimo de link externo, tudo centralizado na Central). */
+    if (m && m.manual) {
+      d.appendChild(botaoLink(FORUM + m.manual + '-', 'Manual antigo no fórum', 'manual'));
+    }
+    function lembra(aberto) {
+      var a = guiaAbertos();
+      if (aberto) a[f.id] = 1; else delete a[f.id];
+      try { localStorage.setItem(CHAVE_GUIA, JSON.stringify(a)); } catch (e) {}
+    }
+    d.addEventListener('sl-show', function (e) { if (e.target === d) lembra(true); });
+    d.addEventListener('sl-hide', function (e) { if (e.target === d) lembra(false); });
+    return d;
+  }
+  /* Como fazer hoje: Contabilidade (js/guia.js). */
+  GUIA['consulta-ins'] = {
+    passos: [
+      'Na segunda, abra primeiro Pontos extras e confira o banco. Depois abra a Consulta dos Instrutores.',
+      'No passo Decidir, resolva cada caso: nick corrigido, registro sem dono, licença e saída.',
+      'No passo Conferir, veja se as duas contas batem. Se não batem, o post fica travado: ache a causa antes.',
+      'No passo Postar, use "Copiar e abrir o tópico", cole no tópico da consulta dos Instrutores, confira a prévia do fórum e envie.',
+      'No passo Registrar, troque o link pelo do seu post e envie "Consulta de Instrutores e Avaliadores" no Registro de Funções.'
+    ],
+    mudou: [
+      'CFC2: a legenda do post antigo diz 1 ponto. Hoje vale 2 por aluno aprovado.',
+      'Fonte: o backup oficial sai todo zerado. Hoje a conta sai da cópia congelada da semana.',
+      'Nick escrito errado: a planilha não somava. Hoje conta para o dono, e a correção aparece para você conferir.',
+      'Quem saiu no meio da semana conta as aulas que deu (decisão de 07/12). Abaixo da meta, vai para Casos especiais.',
+      'O BBCode do modelo antigo tinha tag cruzada. Hoje o texto sai com o aninhamento das tags conferido.'
+    ],
+    dicas: [
+      'A consulta manual continua oficial até a Central acertar três segundas seguidas. Compare antes de postar.',
+      'Só comece depois que a cópia congelada da semana existir. Prazo do manual: segunda, 23h59.',
+      'As decisões ficam neste navegador. Decida e poste no mesmo aparelho.',
+      '"Aceitar as sugestões da Central" resolve tudo de uma vez. Leia cada correção de nick antes.',
+      'Confira saídas e removidos nas últimas páginas do tópico de requerimentos.',
+      'Licença sem data na listagem conta a semana inteira. Confira os nicks que a tela listar.'
+    ],
+    conferir: [
+      'CFSd: o Regimento diz 3 pontos por curso, mas a prática é por aluno. Vale a prática até a liderança dizer outra coisa.',
+      'O texto do post ainda não foi comparado campo a campo com o post real de 07/12.',
+      'Os 3 Destaques precisam bater a meta de 6? Hoje é suposição da Central.',
+      'Licença: o Regimento (cap. VI, art. 1º, III) traz um corte na quarta-feira que a Central ainda não aplica.',
+      '"Conferi" de licença e saída trava o post. Confirme se deve travar ou só avisar.'
+    ],
+    fonte: 'specs consulta-semanal-ins-av e ferramentas-contabilidade; CONTEXT; DECISIONS 07/12; roteiro de segunda, 14/12'
+  };
+
+  GUIA['consulta-av'] = {
+    passos: [
+      'Na segunda, abra a Consulta dos Avaliadores e decida cada caso: nick corrigido, registro sem dono, licença e saída.',
+      'Confira se as duas contas batem e quem ficou em Positivo, Negativo e Casos especiais.',
+      'Use "Copiar e abrir o tópico", cole no tópico da consulta dos Avaliadores, confira a prévia do fórum e envie.',
+      'Registre junto com a dos Instrutores: um só envio no Registro de Funções, com os links dos dois posts.'
+    ],
+    mudou: [
+      'Nick escrito errado: a planilha não somava. Hoje conta para o dono, com a correção à vista.',
+      'Quem saiu no meio da semana conta o que fez (decisão de 07/12). Abaixo da meta, vai para Casos especiais.',
+      'O BBCode do modelo antigo tinha tag cruzada. Hoje o texto sai com o aninhamento das tags conferido.'
+    ],
+    dicas: [
+      'Pontos: acompanhamento de CFSd, CFC1 ou CFC2 vale 4, CDI vale 2 e CFSd aplicado vale 1. Positivo a partir de 6.',
+      'Promoção recente também pode pôr o Avaliador em Casos especiais.',
+      'Empate no 1º lugar: a Central não desempata. Você decide quem fica e avisa o RH.',
+      'A consulta manual continua oficial até a Central acertar três segundas seguidas.'
+    ],
+    conferir: ['O texto do post ainda não foi comparado campo a campo com o post real de 07/12.'],
+    fonte: 'specs consulta-semanal-ins-av e ferramentas-contabilidade; CONTEXT; DECISIONS 07/12, 08/12 e 13/12'
+  };
+
+  GUIA['pontos-negativos'] = {
+    passos: [
+      'Na segunda, antes de postar a consulta dos Instrutores, abra Pontos extras.',
+      'Decida antes os casos da Consulta dos Instrutores: os extras usam essas decisões.',
+      'Confira o banco da semana. Se o ministério der outro valor, digite-o no campo.',
+      'Confira quem recebeu, em que ordem, e o motivo de quem ficou sem extra.',
+      'Não poste à parte: o texto da consulta dos Instrutores já soma os extras.'
+    ],
+    mudou: [],
+    dicas: [
+      'Só recebe o Instrutor ativo negativo com 3 pontos ou mais, até 3 por pessoa. Quem saiu não recebe.',
+      'O banco vem do CFSd aplicado por Avaliador+: 2 pontos vão ao banco e 1 fica com quem aplicou.',
+      'O valor que você digitar fica só neste navegador. "Voltar ao valor do servidor" desfaz.',
+      'O CFSd de Capacitador não entra no banco da semana.'
+    ],
+    conferir: [
+      'Ordem dos extras (mais perto da meta, depois o mais antigo, sem passar da meta): falta a liderança confirmar.',
+      '"Avaliador+" inclui Estagiário, Ministro e Liderança? Hoje inclui.',
+      'Os 2 acompanhamentos que liberam o banco contam CCI? Hoje contam só CFSd, CFC1 e CFC2.'
+    ],
+    fonte: 'spec consulta-semanal-ins-av (dúvidas 4 e 5); CONTEXT; tela de Pontos extras'
+  };
+
+  GUIA['destaques-dc'] = {
+    passos: [
+      'Na segunda, decida antes os casos da Consulta dos Instrutores: os nomes podem mudar até lá.',
+      'Se houver empate no corte, marque quem entra.',
+      'Abra a Central de Premiações e clique em Postar. Tipo: Melhores da Semana das Companhias. Companhia: Instrutores.',
+      'Cole início, fim, Nick 1 e Nick 2 e confira na aba da semana.',
+      'Registre "Destaque da Semana no DC" no Registro de Funções, com o link da aba da semana como prova.'
+    ],
+    mudou: ['Empate no corte: antes desempatava por ordem alfabética. Hoje quem marca é você, e a escolha fica neste navegador.'],
+    dicas: [
+      'Vão para o DC os 2 primeiros da consulta dos Instrutores.',
+      'Prazo do manual: segunda, 23h59, o mesmo da consulta.'
+    ],
+    conferir: ['Se o 1º e o 2º empatam, a ordem Nick 1 e Nick 2 sai por nick até a liderança dar a regra.'],
+    fonte: 'spec ferramentas-contabilidade; DECISIONS 07/12; roteiro de segunda, 14/12'
+  };
+
+  GUIA.bots = {
+    passos: [
+      'Na terça, abra Bots e marque se quem vai vestir tem HC.',
+      'No editor do jogo, vista cada peça e cor do destaque na posição que o cartão mostra.',
+      'No corredor da companhia, digite :bot1. No wired "Bot muda de roupa" do bot certo, clique em "Copiar os meus visuais" e em Pronto.',
+      'No wired "Bot fala a todos os usuários", troque só o nick, colando a fala do cartão. Repita em cada bot e digite :bot2.',
+      'Se houver empate no 1º dos Capacitadores, marque quem vai para o bot.',
+      'Tire print de cada bot e registre "Atualização dos Bots" no Registro de Funções, com o link do álbum.'
+    ],
+    mudou: ['Dia: o manual dá segunda, 23h59, como o DC. A escala de dezembro põe a função na terça.'],
+    dicas: [
+      'Habbo Imager: para ver o visual de alguém, pegue o figureString na API pública do habbo.com.br e passe como figure=.',
+      'Nunca use user= com hotel=br no habbo.com: ele mostra outro usuário com o mesmo nick.',
+      'A API pode trazer um visual sem farda. Compare com a arte do destaque da semana antes de vestir.',
+      'Peça comprada só veste se estiver no seu inventário. Sem ela, use a peça grátis mais parecida.',
+      'O brevê do bot leva a cor do cargo do destaque (Regimento, Art. 3º), não a que a pessoa usa hoje.',
+      'Destaque repetido: o bot fica como está. Se a janela do editor encolher, conte pela casa corrida.'
+    ],
+    conferir: [
+      'Prazo final dos bots: segunda (manual) ou terça (escala)? Confirme com o ministério.',
+      'Peça de duas cores: a posição na segunda paleta ainda não foi conferida no jogo.',
+      'Modelos de cabelo, barba e óculos do Anexo I ainda não têm código. Confira no olho.'
+    ],
+    fonte: 'nota dos bots, 08/12; notas do Habbo Imager e do figuredata no rcc-brain; DECISIONS 07/12'
+  };
+
+  GUIA.capacitadores = {
+    passos: [
+      'Nos dias 01 e 16, abra a Consulta dos Capacitadores e confira a meta e o mínimo de CFSd usados.',
+      'Confira cada caso: nick corrigido, nome próprio entre os aprovados, tipo fora da conta, promoção e reincidência.',
+      'Marque o negativo que foi prejudicado na meta. Ele vai para Casos especiais.',
+      'Confira se as contas batem e a diferença entre o total da planilha e os listados.',
+      'Compare com a consulta manual, cole no tópico da consulta dos Capacitadores e envie até o dia 02 ou 17, 23h59.',
+      'Registre "Consulta de Capacitadores" no Registro de Funções. Leve à liderança os avisos de promoção em risco e de reincidência.'
+    ],
+    mudou: [
+      'Meta: o Regimento diz 3 capacitações. A Liderança baixou para 2 a partir da quinzena de 16 a 30/11/2026.',
+      'CFSd: a coluna do backup sai zerada. Hoje vem do Relatório de Aulas, 1 por aula, só com 2 capacitações ou mais.',
+      'A capacitação intermediária não existe mais. Contam só a básica e a avançada.',
+      'Licença: o post antigo punha "Em licença" sem olhar a data. Hoje só isenta quem entrou até o 8º dia.',
+      'Promovido a outro cargo: antes ia para Casos especiais. Hoje, abaixo da meta, fica Negativo, com o aviso do §2º.',
+      'O post antigo dizia "balanço semanal". Hoje sai "balanço quinzenal".'
+    ],
+    dicas: [
+      'A consulta manual continua oficial até a Central acertar duas quinzenas seguidas.',
+      'Para mudar a meta, quem tem acesso muda a aba Regras da planilha. A Central só lê.',
+      'A licença vem da listagem de hoje. Quem já voltou pode aparecer como negativo: confira.',
+      'O próprio Capacitador entre os aprovados não conta.',
+      'Bot do corredor: só o 1º lugar. Se for o mesmo da quinzena anterior, o bot fica.'
+    ],
+    conferir: [
+      'O mínimo de 2 aprovações para o CFSd contar veio de uma proposta que foi reprovada. Confirme se continua.',
+      'Promovido a Estagiário na quinzena e sem sessão vira só aviso. Confirme se entra no post.',
+      'Empate em pontos e capacitações segue a ordem da planilha. É suposição, falta regra.'
+    ],
+    fonte: 'spec consulta-capacitadores; DECISIONS 08/12 e 13/12; roteiro dos Capacitadores, 16/12'
+  };
+
+  GUIA.registro = {
+    passos: [
+      'Depois de postar cada função, abra o cartão "Registrar a função", no fim da tela ou na aba Registro.',
+      'Troque o link padrão pelo do seu post: clique na data do post e copie o endereço.',
+      'Clique em "Copiar e abrir o Registro". No tópico, clique no primeiro AQUI, escolha a função, cole a prova e envie.',
+      'Espere a mensagem "Sua resposta foi registrada" e marque Feito.'
+    ],
+    mudou: [],
+    dicas: [
+      'Mande uma resposta por função: consulta INS e AV, Destaque no DC, Bots e, nos dias 01 e 16, Capacitadores.',
+      'No formulário: Postagem "Conclusão", Ministério "Contabilidade" e a data em que você fez a função.',
+      'Provas: link do post para as consultas, link da aba da semana para o DC, link do álbum com os prints para os bots.',
+      'Nos bots, diga na observação qual destaque está em cada bot e de qual semana.',
+      'A marca Feito fica só neste navegador.'
+    ],
+    conferir: [],
+    fonte: 'spec ferramentas-contabilidade; DECISIONS 07/12; roteiros de segunda e dos Capacitadores; nota dos bots'
+  };
+  /* Como fazer hoje: Recursos Humanos e Finanças (js/guia.js). */
+  var REGISTRAR = 'Depois de postar, registre a função no Registro de Funções.';
+
+  GUIA.promovidos = {
+    passos: [
+      'No domingo, abra Promovidos e subfóruns, dentro do fórum.',
+      'Cole os aprovados na votação com o cargo novo: "nick, Cargo" por linha, ou "Instrutor > Avaliador: nick / nick".',
+      'Leia a marca de cada um: pronto, a promoção cai (§ 2º) ou conferir à mão.',
+      'Se o cargo de origem for Capacitador ou Estagiário, informe quantas metas seguidas você conferiu.',
+      'Copie a linha de cada cargo e monte o post dos promovidos à mão.',
+      'Dê grupo, subfórum e emblema de cada cargo pelo painel do fórum e no jogo.'
+    ],
+    mudou: ['Antes as metas eram conferidas post por post. Agora a Central lê os posts de desempenho dos Instrutores e dos Avaliadores e marca cada promovido.'],
+    dicas: [
+      'Promoção pede 2 metas seguidas para Instrutor, Avaliador e Capacitador, e 4 para Estagiário e Ministro (Regimento, cap. IV, art. 6º).',
+      'Negativo ou caso especial na semana derruba a promoção (Regimento, cap. VI, art. 1º, § 2º).',
+      'A Liderança pode promover sem as metas para preencher vaga. A Central só avisa; quem decide é você.',
+      'A Central não guarda o que você cola da votação.',
+      'Se a leitura dos posts falhar, confira as semanas pela busca (F3) nos tópicos de desempenho.',
+      REGISTRAR
+    ],
+    conferir: [
+      'Modelo do post dos promovidos e tópico onde postar: sem fonte. A Central não monta o BBCode.',
+      'Subfórum e emblema de cada cargo: pendentes, o ministério confirma.',
+      'Grupo do fórum por cargo é dedução pelo nome dos grupos oficiais do Regimento: confirme.',
+      'O manual antigo manda conferir também dias offline e inatividade. A Central não confere isso.',
+      'Licença na semana: o Regimento derruba a promoção. Confirme se o ministério quer isentar.'
+    ],
+    fonte: 'spec rh-promovidos-e-destaque-mensal; Regimento, cap. IV, art. 6º, e cap. VI, art. 1º, § 2º; mapa das funções, 07/12'
+  };
+
+  GUIA.ranking = {
+    passos: [
+      'Na segunda, depois da consulta da Contabilidade, abra Pontos do Ranking.',
+      'Se aparecer caso sem decisão, confira os nomes com o post da consulta antes de enviar.',
+      'Abra o formulário do Ranking Interno.',
+      'Para cada linha, copie o nick e envie com a categoria e a modalidade do cartão.',
+      'Marque a linha como enviada e siga até o placar fechar.'
+    ],
+    mudou: ['Antes a pessoa relia a consulta e montava a lista à mão. Agora nick e categoria saem da mesma conta da Contabilidade.'],
+    dicas: [
+      'Os três destaques da consulta recebem Instrutor destaque, não só o primeiro (decisão de 08/12).',
+      'Avaliador destaque é o de maior pontuação. Em empate a Central não desempata: o ministro marca quem fica.',
+      'O formulário aceita um nick por vez. A marca de enviado fica só neste navegador.',
+      'Promoção na companhia não está nesta lista: entra pelos promovidos do domingo.',
+      'Prazo: até segunda. Se a consulta atrasar, o Ranking atrasa junto.',
+      REGISTRAR
+    ],
+    conferir: [
+      'Meta de Capacitador e Capacitador destaque ficam fora até o RH confirmar as categorias.',
+      'A escala chama a função de Gratificações (metas, projetos, reunião). Projetos e reunião não estão na Central: confirme quem lança.'
+    ],
+    fonte: 'spec funcoes-dos-ministerios; DECISIONS 08/12 e 13/12'
+  };
+
+  GUIA.negativos = {
+    passos: [
+      'Na terça, abra Fiscalização dos negativos, dentro do fórum.',
+      'Veja quem é primeira vez e quem é reincidente nas quatro semanas anteriores.',
+      'Se faltar alguma semana, confira pela busca (F3) nos posts de desempenho antes de punir.',
+      'Primeira vez: mande a MP de meta negativa e aplique advertência interna por Abandono de Dever/Negligência.',
+      'Reincidente: Instrutor é expulso por Inadimplência; Avaliador ou acima é rebaixado por Abandono de Dever/Negligência.',
+      'Poste a punição nos Requerimentos e mande a MP em até 24 horas, com o modelo da Central de Notificações.'
+    ],
+    mudou: ['Antes a reincidência em 30 dias era achada pela busca (F3). Agora a Central lê os posts de desempenho e marca o reincidente.'],
+    dicas: [
+      'Reincidente é quem foi negativo em alguma das quatro semanas antes da semana conferida.',
+      'Instrutor expulso vai também ao Registro de Saídas e Expulsões, com 100 medalhas efetivas negativas.',
+      'Fora do fórum (prévia) a leitura dos posts não funciona: abra a tela pelo fórum.',
+      REGISTRAR
+    ],
+    conferir: ['Negativos dos Capacitadores (quinzenais) não aparecem nesta tela. Confirme se o RH também os fiscaliza.'],
+    fonte: 'spec funcoes-dos-ministerios; DECISIONS 07/12 (reincidência pelos posts)'
+  };
+
+  GUIA['destaque-mensal'] = {
+    passos: [
+      'No dia 03, abra Destaque mensal e Ranking zerado, dentro do fórum.',
+      'Espere a leitura do Ranking Interno. Se falhar, copie o topo do Ranking e cole na caixa.',
+      'Se houver empate no 1º lugar, escolha quem é o Instrutor do Mês.',
+      'Faça o Backup do Ranking Interno antes de zerar.',
+      'Poste o destaque no Diário Oficial dos INS e dê o emblema por 30 dias e a medalha no System.',
+      'Zere o Ranking Interno por último.'
+    ],
+    mudou: [
+      'Antes o topo do Ranking era colado à mão. Desde 14/12 a Central lê o Ranking sozinha; a caixa de colar ficou de reserva.',
+      'O post antigo do prêmio dava HC ao 1º e câmbios ao 2º e 3º. Hoje vale o Regimento: emblema por 30 dias e medalha no System.'
+    ],
+    dicas: [
+      'O emblema é "[RCC] Melhor Policial do Mês", por 30 dias (Regimento, cap. V, art. 1º, II).',
+      'O Instrutor do Mês pode ser Avaliador ou Capacitador: o Ranking é dos três cargos.',
+      'A leitura do Ranking leva cerca de 11 segundos. Use "Ler de novo" antes de colar à mão.',
+      'Habbo Imager: para ver o visual do destaque, pegue o figure na API pública do habbo.com.br. Nunca user= com hotel=br no habbo.com.',
+      REGISTRAR
+    ],
+    conferir: [
+      'Modelo do post do Diário Oficial: sem fonte. A Central entrega o nome e os pontos.',
+      'Empate no topo: nenhuma regra escrita. O ministro escolhe (revisável).',
+      'Prêmio do 1º: confirme com a Liderança se o HC do post antigo ainda é pago.',
+      'A leitura do Ranking pela Central publicada no fórum ainda não foi testada.'
+    ],
+    fonte: 'spec rh-promovidos-e-destaque-mensal; ADR 0003; Regimento, cap. V, art. 1º, I e II'
+  };
+
+  GUIA.saidas = {
+    passos: [
+      'Na segunda e na quinta, abra Saídas precoces, dentro do fórum.',
+      'Confira a data inicial (a última segunda ou quinta) e ajuste se precisar.',
+      'Procure a entrada de quem aparece sem data na listagem ou no tópico de requerimentos.',
+      'Escreva o texto do Cofre com as saídas precoces (-50) e poste à mão.',
+      'Confira as expulsões do período no Cofre: o valor depende do motivo.'
+    ],
+    mudou: ['O mapa do manual citava o Registro de Saídas do SSI como fonte. Hoje a Central lê os pedidos de saída do tópico de requerimentos.'],
+    dicas: [
+      'Precoce é a saída do 15º ao 29º dia de serviço (Regimento, cap. VII, art. 7º).',
+      'Até o 14º dia é adaptação: nada. Com 30 dias ou mais, não é precoce.',
+      'Se a tela avisar que a leitura não chega à data inicial, confira as saídas antigas no tópico.',
+      REGISTRAR
+    ],
+    conferir: [
+      'Formato do texto do Cofre das saídas: sem fonte. A Central lista e você escreve.',
+      'Quem posta as expulsões (-100) no Cofre: confirme com as Finanças.'
+    ],
+    fonte: 'spec financas-saidas-e-medalhas; Regimento, cap. VII, art. 7º'
+  };
+
+  GUIA['medalhas-projetos'] = {
+    passos: [
+      'Na segunda, abra Medalhas de projetos.',
+      'Se a tela pedir, escolha o lote em Vereditos e pontos dos projetos, na Documentação, ou cole a lista de registros de novo.',
+      'Confira as ordens com aviso na tela de vereditos antes de postar.',
+      'Copie nick e medalhas (+20) e poste no RCCSystem.'
+    ],
+    mudou: ['Antes a lista era montada à mão. Agora sai dos mesmos vereditos que a Documentação usa no domingo.'],
+    dicas: [
+      'Projeto aprovado vale 20 medalhas temporárias (Regimento, cap. IV, art. 7º).',
+      'Medalha de projeto vai no RCCSystem, não no Cofre (cap. II, art. 2º, IV).',
+      'Só o tipo Projeto leva medalha, e "Aprovado com correção" conta.',
+      'Sugestão e Alteração/Correção aprovadas rendem pontos no Ranking, não medalha.',
+      'Quem tem mais de um projeto aparece mais de uma vez: use a soma por nick.',
+      REGISTRAR
+    ],
+    conferir: ['O Regimento diz "projeto aprovado" (art. 7º) e "proposta aprovada" (cap. II, art. 2º, IV). Confirme com as Finanças.'],
+    fonte: 'spec financas-saidas-e-medalhas; DECISIONS 13/12; Regimento, cap. IV, art. 7º'
+  };
+
+  GUIA['medalhas-ins-av'] = {
+    passos: [
+      'Na terça, abra Medalhas dos Instrutores e Avaliadores.',
+      'Se aparecer caso sem decisão, confira os nomes com o post da consulta.',
+      'Confira a lista com os posts de desempenho da semana.',
+      'Abra o Cofre de Medalhas dos Instrutores, na Auditoria Fiscal (link no manual das Finanças).',
+      'Copie cada grupo e poste com o valor no título até terça às 23h59.'
+    ],
+    mudou: ['Antes as Finanças reliam a consulta à mão. Agora nick e medalhas saem da mesma conta da Contabilidade.'],
+    dicas: [
+      'Instrutores: +15, +10, +5 e -10. Avaliadores: +15 e -15.',
+      'Casos especiais (licença, entrada ou promoção recente, saída) não recebem.',
+      'Atraso dá 50 medalhas negativas a quem está escalado.',
+      REGISTRAR
+    ],
+    conferir: [],
+    fonte: 'spec funcoes-dos-ministerios; spec mvp-manual'
+  };
+
+  GUIA['medalhas-ministerio'] = {
+    passos: [
+      'Na terça, abra Medalhas do Ministério.',
+      'Confira se a equipe listada bate com a escala do mês.',
+      'Marque só quem não cumpriu a meta administrativa: vira -15.',
+      'Copie nick e medalhas e poste até terça às 23h59.'
+    ],
+    mudou: [],
+    dicas: [
+      'Cada escalado recebe +15 pela meta (Regimento, cap. IV, arts. 2º, § 2º, e 3º, IV e V).',
+      'A meta do Ministro e do Estagiário é mensal e administrativa: quem julga o cumprimento é você.',
+      'Lista vazia quer dizer que a escala do mês não trouxe ninguém: avise a liderança.',
+      REGISTRAR
+    ],
+    conferir: [
+      'Pendente com o Ministério de Finanças: pagar toda terça (+15 por semana) ou só na terça que fecha o mês? Hoje a tela paga toda terça.',
+      'Onde postar: a tela não diz o tópico. Siga o manual das Finanças.'
+    ],
+    fonte: 'DECISIONS 08/12 e 13/12 (pergunta 9); Regimento, cap. IV, arts. 2º, § 2º, e 3º, IV e V'
+  };
+
+  GUIA['medalhas-lideranca'] = {
+    passos: [
+      'No dia 02, abra Medalhas da Liderança e subgrupos.',
+      'Informe os dias de licença de cada membro da liderança no mês.',
+      'Confira a conta (65 × dias ativos ÷ dias do mês) e copie nick e medalhas.',
+      'Na planilha de controle, aba Total, confira que ninguém passa de 30 medalhas temporárias nos subgrupos.',
+      'Poste até o dia 03 às 23h59.'
+    ],
+    mudou: [],
+    dicas: [
+      'Sem licença, são as 65 medalhas efetivas inteiras.',
+      'A Central arredonda para o inteiro mais perto (decisão de 08/12) e mostra a conta na tela.',
+      REGISTRAR
+    ],
+    conferir: [
+      'Arredondamento: o Regimento não diz como fazer. Confirme o costume das Finanças.',
+      'Onde postar: a tela não diz o tópico. Siga o manual das Finanças.'
+    ],
+    fonte: 'spec funcoes-dos-ministerios; DECISIONS 08/12; Regimento, cap. IV, art. 3º, § 2º'
+  };
+
+  GUIA['medalhas-cap'] = {
+    passos: [
+      'Nos dias 02 e 17, abra Medalhas dos Capacitadores.',
+      'Se a tela avisar caso sem decisão, termine a Consulta dos Capacitadores antes de postar.',
+      'Confira a lista com o post da quinzena no tópico da consulta dos Capacitadores.',
+      'Abra o Cofre de Medalhas indicado no manual das Finanças.',
+      'Copie cada grupo e poste com o valor no título.'
+    ],
+    mudou: [
+      'Antes a lista era montada à mão. Agora sai da consulta quinzenal dos Capacitadores.',
+      'O Regimento pede 3 capacitações por quinzena. Desde a quinzena de 16 a 30/11 a Liderança baixou a meta para 2.'
+    ],
+    dicas: [
+      'O valor vem da aba Regras da planilha dos Capacitadores (hoje +25, Regimento, cap. IV, art. 3º, III).',
+      'Casos especiais não recebem, e o destaque da quinzena ganha só o bot (art. 5º, § 2º).',
+      REGISTRAR
+    ],
+    conferir: [
+      'O -25 do negativo vale até o RH confirmar (desde 13/12).',
+      'Tópico e formato do Cofre dos Capacitadores: é o mesmo Cofre das medalhas semanais?'
+    ],
+    fonte: 'spec financas-saidas-e-medalhas; DECISIONS 13/12; Regimento, cap. IV, art. 3º, III, e art. 5º, § 2º'
+  };
+  /* Como fazer hoje: Documentação, Administração, Atualização e Segurança (js/guia.js). */
+  GUIA.vereditos = {
+    passos: [
+      'No domingo, rode o "Salvar" da planilha [INS] Avaliação de Projetos (aba Manutenção) para levar os vereditos à lista de registros da Ouvidoria.',
+      'Cole a lista de registros na tela e confira o lote: a partir de qual ordem e até qual ordem.',
+      'Compare a lista da tela com a ata da reunião. Se houver divergência, pergunte antes de corrigir.',
+      'Copie cada carimbo e cole no fim do próprio post da Ouvidoria, depois de uma linha em branco.',
+      'Lance os pontos no Ranking Interno, categoria CONTRIBUIÇÃO, um membro por vez, e marque na tela.',
+      'Com todos os posts carimbados, copie a prova e envie o Registro de Funções em até 24 horas.'
+    ],
+    mudou: [
+      'Antes, o veredito vinha da ata. Hoje vale o da planilha e da lista de registros, e a ata só serve para conferir.',
+      'Antes, o carimbo ficava de fora (16/11 e 22/11). Hoje ele é obrigatório em cada post, e a tela marca o que falta.'
+    ],
+    dicas: [
+      'Prazo: domingo, até 23h59.',
+      'Pontos: Projeto 15, Sugestão 08, Alteração/Correção 03. Reprovada não pontua.',
+      '"Aprovado com correção" pontua igual a Aprovado, mas tem carimbo próprio.',
+      'O tipo que vale é o marcado no post da Ouvidoria. Se for diferente da lista de registros, a tela avisa.',
+      'No Ranking Interno a data pode aparecer um dia antes por causa do fuso. Já aconteceu e não é erro.',
+      'Só diga "vereditos atualizados na Ouvidoria" depois de conferir o carimbo até a última ordem do lote.'
+    ],
+    conferir: [
+      'Confira com o manual da Documentação se os pontos e o carimbo batem.',
+      '"Aprovado com correção" valendo como Aprovado é decisão revisável de 13/12.',
+      'A tela pede o conteúdo da lista de registros, mas ainda não ensina como copiá-lo.'
+    ],
+    fonte: 'spec documentacao-ouvidoria-e-projetos; DECISIONS 13/12; notas de domingo no rcc-brain'
+  };
+
+  GUIA.retificacao = {
+    passos: [
+      'Na terça e na sexta, abra a Central de Retificações pelo botão da tela.',
+      'Veja os pedidos novos e corrija cada erro de postagem como manda o manual da Documentação.',
+      'Registre a função no Registro de Funções, pelo botão da tela, em até 24 horas.'
+    ],
+    mudou: [],
+    dicas: [
+      'Os erros que mais aparecem nos pedidos são horário, nick do aluno e link de prints.',
+      'A Central ainda não lê os pedidos: o banco deles fica fora do fórum.'
+    ],
+    conferir: [
+      'Onde se corrige cada pedido e como responder a quem pediu: só o manual da Documentação diz.',
+      'Para a Central ler os pedidos, o ministério precisa decidir (seria rede nova).'
+    ],
+    fonte: 'spec documentacao-ouvidoria-e-projetos; nota da Central de Retificações, 10/10'
+  };
+
+  GUIA.implementacao = {
+    passos: [
+      'Na quarta, abra a tela. Ela usa a lista de registros colada no domingo: cole de novo se ela mudou.',
+      'Confira a data do domingo dos vereditos e o lote de ordens.',
+      'Para cada aprovada, escolha onde implementar: tópico no fórum, Google Sites ou avisar a Liderança.',
+      'Implemente pelo conteúdo do post na Ouvidoria e marque "Implementada" ou "Avisei a Liderança".',
+      'Registre a função no Registro de Funções em até 24 horas.'
+    ],
+    mudou: ['Antes, as aprovadas eram levantadas à mão. Hoje a tela lista as aprovadas, com o prazo de cada uma.'],
+    dicas: [
+      'O que mexe no Instrubot só a Liderança ou a administração do fórum altera. Avise a Liderança com uma mensagem sua.',
+      'Se o autor trocou ou apagou a proposta no tópico, vale o conteúdo que está no tópico sob aquele número.',
+      'No Google Sites, edite o rascunho e revise. Publicar publica o site inteiro.',
+      'A marca de feito fica só neste navegador.'
+    ],
+    conferir: ['Prazo de 7 dias depois do veredito: uma nota de novembro teve 6. Confirme com a liderança.'],
+    fonte: 'spec documentacao-ouvidoria-e-projetos; notas de 29/11 e 07/12 no rcc-brain'
+  };
+
+  GUIA.ouvidoria = {
+    passos: [
+      'Na quinta, abra a tela no fórum. Se ela não ler, copie o texto das últimas páginas do tópico da Ouvidoria e cole.',
+      'Confira no tópico cada ordem que falta, ordem repetida, post sem formulário e tipo sem marca antes de cobrar.',
+      'Copie o aviso com o próximo número de ordem.',
+      'Poste o aviso na Ouvidoria com a formatação do último aviso e marque "Postei".',
+      'Registre a função no Registro de Funções em até 24 horas.'
+    ],
+    mudou: ['Antes, a numeração era conferida à mão, post por post, e já passou envio repetido. Hoje a tela confere a sequência e monta o aviso.'],
+    dicas: [
+      'A Central lê só as três últimas páginas. Ordem que falta pode estar numa página anterior.',
+      'Proposta postada direto no tópico, sem o formulário, é reprovada pela fiscalização.',
+      'O formulário já saiu duas vezes com o mesmo tema. Ordem repetida pode ser envio duplo.',
+      'O rótulo mudou para "Número deOrdem:". Se a contagem parecer curta, confira no tópico.'
+    ],
+    conferir: [
+      'BBCode do aviso: a Central entrega só o texto puro.',
+      'Confira com o manual da Documentação se o modelo do aviso é o mesmo dos posts recentes da Ouvidoria.'
+    ],
+    fonte: 'spec documentacao-ouvidoria-e-projetos; DECISIONS 13/12'
+  };
+
+  GUIA.system = {
+    passos: [
+      'No seu dia (par ou ímpar, combinado com o ministro), abra a tela e escolha desde quando conferir.',
+      'Confira na planilha cada erro listado do Relatório de Aulas antes de agir.',
+      'No RCCSystem, confira cada CFC pendente: nick do instrutor, nick do aluno, curso e horário. Se bater, aprove. Se não bater, reprove.',
+      'Copie o resumo do erro, monte a MP no modelo do ministério e mande à mão.',
+      'Registre a função no Registro de Funções.'
+    ],
+    mudou: ['Pelo manual, cada CFC é conferido contra o Relatório, linha por linha. Hoje a Central lista antes os erros do Relatório (5 tipos).'],
+    dicas: [
+      'Quem saiu da polícia aparece como "sem dono". Confira antes de mandar a MP.',
+      'Em "nick corrigido", confira se o dono é mesmo aquele.',
+      'O padrão é desde ontem, e dá para voltar até 31 dias.',
+      'Quem cobre a falta o ministro combina. A Central não decide.',
+      'Função atrasada ou errada pode dar observação ou advertência interna.'
+    ],
+    conferir: [
+      'Modelo da MP: o manual aponta o da Central de Notificações, e a Central ainda não tem o texto.',
+      'A Central conta par ou ímpar pelo dia do mês. A meta do manual (4 ou 3 por semana) sugere o dia da semana.',
+      'Justificativa: o manual dá uma por semana a quem faz 3 atualizações e duas a quem faz 4.'
+    ],
+    fonte: 'spec administracao-system-e-erros; DECISIONS 13/12'
+  };
+
+  GUIA.listagem = {
+    passos: [
+      'No seu dia (par ou ímpar), abra a tela no fórum e veja o que veio depois da última "Atualização realizada".',
+      'Aplique na listagem cada pedido de "Falta aplicar". Leia no tópico de requerimentos os de "Não deu para ler".',
+      'Copie o quadro de advertências, cole na tela e acrescente no quadro as advertências que faltam.',
+      'Depois de editar, toque em Atualizar e confira se "Falta aplicar" ficou vazio.',
+      'Registre a função no Registro de Funções.'
+    ],
+    mudou: ['Antes, era abrir a listagem e o quadro e procurar nick por nick. Hoje a tela cruza os requerimentos com a listagem.'],
+    dicas: [
+      'A tela lê as últimas 4 páginas do tópico de requerimentos. Se o pedido for mais antigo, abra o tópico.',
+      'Promoção e rebaixamento só contam como aplicados quando a listagem mostra o novo cargo.',
+      'Licença conta como aplicada com o nick no spoiler de licenças. Retorno conta quando o nick sai dele.',
+      'Advertência e observação vão para o quadro. Capacitação e fiscalização não mexem na listagem.'
+    ],
+    conferir: [
+      'A escala lida não diz quem fica com o dia par e quem fica com o ímpar.',
+      'Quadro de advertências copiado: a Central lê o primeiro campo de cada linha como nick.',
+      'Planilhas com a macro ORGANIZAR, gerador de BBCode e edição dos três posts: só o manual da Atualização descreve.',
+      'Confira no manual se é você quem posta "[INS] Atualização realizada!" com a sua sigla ao terminar.',
+      'O manual da Atualização ainda cita o cargo Monitor.'
+    ],
+    fonte: 'spec atualizacao-listagem-e-advertencias; DECISIONS 13/12, itens 6 e 8'
+  };
+
+  GUIA.fiscalizacao = {
+    passos: [
+      'No dia de fiscalizar, abra a tela e confira a data "desde quando" (padrão: a fiscalização anterior).',
+      'Anote quem entrou, quem mudou de cargo e quem saiu: são os nicks a olhar primeiro.',
+      'Abra a Ferramenta de Fiscalização e confira o subfórum e os grupos desses nicks.',
+      'Faça as remoções, as MPs e as postagens pela Ferramenta, como manda o manual.',
+      'Registre a função no Registro de Funções.'
+    ],
+    mudou: ['Antes, só a Ferramenta de Fiscalização. Hoje a Central aponta antes quem mudou na listagem, e a conferência segue na Ferramenta.'],
+    dicas: [
+      'Se o tópico de requerimentos não abrir, a lista de quem saiu fica incompleta. Entradas e promoções vêm da listagem.',
+      'Se as páginas lidas não chegam à data pedida, confira as saídas mais antigas no tópico.',
+      'A Central não lê os grupos do fórum. Só a Ferramenta lê.',
+      'A limpeza de subfórum e de emblema é feita à mão, no painel do fórum e no jogo.'
+    ],
+    conferir: [
+      'Dias: o item 01 do manual diz domingo, segunda, quarta e sexta, e a abertura diz quartas e sábados. Até confirmar, vale o item 01.',
+      'Regras de MP, BBCode, saídas e Cofre da fiscalização: só o manual da Segurança e a Ferramenta trazem.'
+    ],
+    fonte: 'spec seguranca-fiscalizacao; DECISIONS 13/12, item 7'
+  };
+  /* Topo, como no System do SSI: avatar, nick e cargo de quem está usando. Âmbar quando a conta não é reconhecida.
+     O avatar sai do imager do Habbo BR pelo visual (figura) ou, sem ela, pelo nick no hotel BR; se não abrir, a inicial. */
+  function mostrarQuem(u) {
+    var caixa = document.getElementById('quem');
+    if (!u || !u.nick) { caixa.hidden = true; return; }
+    var av = document.getElementById('quem-avatar');
+    av.textContent = '';
+    if (u.figura || u.reconhecido) {
+      var img = el('img');
+      img.alt = '';
+      img.src = 'https://www.habbo.com.br/habbo-imaging/avatarimage?' + (u.figura ? 'figure=' + encodeURIComponent(u.figura) : 'user=' + encodeURIComponent(u.nick)) + '&headonly=1&direction=2&head_direction=3&size=m';
+      img.onerror = function () { av.textContent = u.nick.charAt(0).toUpperCase(); };
+      av.appendChild(img);
+    } else {
+      av.textContent = u.nick.charAt(0).toUpperCase();
+    }
+    document.getElementById('quem-nick').textContent = u.nick;
+    document.getElementById('quem-cargo').textContent = u.reconhecido ? u.cargo : 'Não reconhecida';
+    caixa.classList.toggle('b-quem-alerta', !u.reconhecido);
+    caixa.setAttribute('data-papel', u.papel || ''); /* o anel do avatar leva a cor do brevê do cargo */
+    caixa.hidden = false;
+  }
+
+  /* Doca do System dos INS (17/12), refeita em 18/12 (quadro e /research-and-decide, opção 1): um item por ministério que a
+     pessoa vê, com o ícone e a sigla da escala (RH, DOC, CONT, ADM, ATT, SEG, FIN) e a contagem de hoje no canto do ícone.
+     Os sete cabem em 390 px sem rolar; o nome inteiro vai para o leitor de tela e para o title. Sem Início (Lucas, 18/12:
+     "Tira o início da navbar, mantem ele só no logo do header"): a marca do topo leva lá. As funções moram no ministério. */
+  function itemMenu(m, atual, hojeN, poucos) {
+    var a = el('a', 'b-doca-item');
+    a.href = '#' + m.id;
+    a.title = m.nome;
+    a.appendChild(icone(m.icone));
+    /* Com até três ministérios cabe o nome curto inteiro; com mais, a sigla da escala. */
+    a.appendChild(el('span', 'b-doca-sigla', poucos ? m.curto : m.sigla));
+    if (!poucos || m.curto !== m.nome) a.appendChild(el('span', 'b-so-leitor', m.nome));
+    if (hojeN) {
+      a.appendChild(el('span', 'b-doca-conta', String(hojeN)));
+      a.appendChild(el('span', 'b-so-leitor', hojeN === 1 ? ' função hoje' : ' funções hoje'));
+    }
+    if (atual) a.setAttribute('aria-current', atual);
+    return a;
+  }
+
+  function montarMenu(rotaAtual) {
+    var nav = document.getElementById('menu'), lista = ministeriosDe(estado.usuario), agora = agoraRef();
+    nav.textContent = '';
+    var trilho = el('div', 'b-doca-trilho');
+    lista.forEach(function (m) {
+      var atual = rotaAtual === m.id ? 'page' : rotaAtual.indexOf(m.id + '/') === 0 ? 'true' : '';
+      trilho.appendChild(itemMenu(m, atual, hojeDoMinisterio(m, agora), lista.length <= 3));
+    });
+    nav.appendChild(trilho);
+    var marcado = trilho.querySelector('[aria-current]');
+    /* Só numa tela abaixo de 320 px a doca rola; aí o item atual fica à vista. */
+    if (marcado && trilho.scrollWidth > trilho.clientWidth) trilho.scrollLeft = marcado.offsetLeft - (trilho.clientWidth - marcado.offsetWidth) / 2;
+  }
+
+  /* Botão Atualizar do SSI: busca os dados de novo e diz quando terminou. Erro não apaga a tela. */
+  function botaoAtualizar() {
+    var b = el('button', 'b-botao-sec');
+    b.type = 'button';
+    b.id = 'atualizar';
+    b.appendChild(icone('atualizar'));
+    var rot = el('span', null, 'Atualizar');
+    b.appendChild(rot);
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      b.setAttribute('aria-busy', 'true');
+      rot.textContent = 'Atualizando…';
+      carregar().then(function (d) {
+        if (d.precisaChave) { iniciar(); return; }
+        if (d.erro) throw new Error(d.erro);
+        estado.dados = d;
+        estado.atualizado = new Date();
+        navegar();
+        var novo = document.getElementById('atualizar');
+        if (novo) novo.focus();
+      }).catch(function (e) {
+        b.disabled = false;
+        b.removeAttribute('aria-busy');
+        rot.textContent = 'Tentar de novo';
+        var aviso = document.getElementById('status-dados');
+        if (aviso) { aviso.textContent = 'Não deu para atualizar: ' + e.message; aviso.className = 'b-cab-sub b-erro'; }
+      });
+    });
+    return b;
+  }
+
+  function statusDados(cab, periodo) {
+    var p = el('p', 'b-cab-sub', estado.atualizado
+      ? 'Atualizado às ' + estado.atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      : 'Dados da ' + (periodo || 'semana') + ' fechada');
+    p.id = 'status-dados';
+    p.setAttribute('role', 'status');
+    cab.appendChild(p);
+  }
+
+  /* Um link só, para a tela de cima: menos coisa para ler que uma trilha inteira no celular. */
+  function trilha(pai) {
+    var nav = document.getElementById('trilha');
+    nav.textContent = '';
+    if (!pai) { nav.hidden = true; return; }
+    var a = el('a', 'b-voltar');
+    a.href = pai.href;
+    a.appendChild(icone('voltar'));
+    a.appendChild(el('span', null, pai.nome));
+    nav.appendChild(a);
+    nav.hidden = false;
+  }
+
+  /* Uma página por tela: #inicio, #escala, #<ministério>, #<ministério>/<função>. */
+  function navegar() {
+    var raiz = document.getElementById('conteudo'), rota = location.hash.replace(/^#\/?/, '').split('/');
+    var lista = ministeriosDe(estado.usuario);
+    var m = ministerio(rota[0]), f = m && rota[1] ? m.funcoes.filter(function (x) { return x.id === rota[1]; })[0] : null;
+    if (f && !f.tela) { location.replace('#' + m.id); return; }
+    raiz.textContent = '';
+    var voltar = null;
+    if (rota[0] === 'escala') {
+      telaEscala(raiz);
+      voltar = { nome: 'Início', href: '#inicio' };
+      document.title = 'Escala do mês · Central do Ministério';
+    } else if (!m || (rota[1] && !f)) {
+      telaInicio(raiz);
+      document.title = 'Central do Ministério';
+    } else if (lista.indexOf(m) < 0) {
+      cabecalho(raiz, m.nome, 'ministerio');
+      var ir = botaoLink('#inicio', 'Ir para o início', 'inicio');
+      raiz.appendChild(vazio('aviso', 'Fora da sua escala', 'Você não está escalado neste ministério neste mês.', ir));
+      document.title = m.nome + ' · Central do Ministério';
+    } else if (!f) {
+      telaMinisterio(raiz, m);
+      document.title = m.nome + ' · Central do Ministério';
+    } else {
+      /* Tela de função (variação B, 13/12): um link de volta ao ministério e o nome da função como título, sem a faixa e
+         as abas do ministério por cima; as telas irmãs (Instrutores, Avaliadores...) ficam no segmento logo abaixo. */
+      voltar = { nome: m.nome, href: '#' + m.id };
+      var comDados = ['ins', 'av', 'extras', 'destaques', 'bots', 'medalhas', 'ranking', 'negativos', 'medalhas-min', 'capacitadores', 'medalhas-cap'].indexOf(f.tela) >= 0;
+      var cab = cabecalho(raiz, f.nome, f.icone || 'lista', null, comDados ? [botaoAtualizar()] : null);
+      cab.classList.add('a-' + m.id, 'b-ceu', 'b-cab-ceu');
+      cab.querySelector('.b-ladrilho').classList.add('b-ladrilho-area');
+      /* Topo da tela de função, mais baixo que o do ministério: o ministério no sobretítulo, a função no título. */
+      var h = cab.querySelector('h1'), textos = el('div', 'b-cab-textos');
+      textos.appendChild(el('p', 'b-sobretitulo', m.nome));
+      h.parentNode.insertBefore(textos, h);
+      textos.appendChild(h);
+      if (comDados) statusDados(cab, f.tela === 'capacitadores' || f.tela === 'medalhas-cap' ? 'quinzena' : 'semana');
+      var sub = subAbas(m, f);
+      if (sub) {
+        raiz.appendChild(sub);
+        /* No celular o segmento rola de lado: a tela atual fica à vista, não escondida à direita. */
+        var atual = sub.querySelector('[aria-current="page"]');
+        if (atual && sub.scrollWidth > sub.clientWidth) sub.scrollLeft = atual.offsetLeft - sub.offsetLeft - 8;
+      }
+      var guia = blocoGuia(f, m);
+      if (guia) raiz.appendChild(guia);
+      /* Sem a consulta da semana (o servidor não mandou), a tela diz isso em vez de quebrar pela metade. */
+      if (comDados && f.tela === 'medalhas-min' && !(estado.dados && estado.dados.equipe)) raiz.appendChild(vazio('aviso', 'Sem a equipe do mês', 'O servidor não mandou a escala deste mês. Toque em Atualizar; se continuar, a escala do Ministério pode estar fora do ar.'));
+      else if (comDados && f.tela !== 'capacitadores' && f.tela !== 'medalhas-cap' && !(estado.dados && estado.dados.ins && estado.dados.av)) raiz.appendChild(vazio('aviso', 'Sem a consulta da semana', 'O servidor não mandou os números desta semana. Toque em Atualizar; se continuar, avise a liderança.'));
+      else TELAS[f.tela](raiz);
+      document.title = f.nome + ' · Central do Ministério';
+    }
+    trilha(voltar);
+    montarMenu(rota.join('/'));
+    movimento(raiz);
+    if (estado.navegou) raiz.focus();
+    estado.navegou = true;
+    window.scrollTo(0, 0);
+  }
+
+  /* Troca de tela (regra 10): a tela velha some rápido e a nova entra em cascata; o item atual da doca desliza até o novo.
+     Sem a View Transitions do navegador ou com "reduzir movimento", troca direto. */
+  window.addEventListener('hashchange', function () {
+    if (SEM_MOVIMENTO || !document.startViewTransition) { navegar(); return; }
+    document.startViewTransition(navegar);
+  });
+
+  /* Pedido da chave pessoal: a Central mostra dado sensível, então cada pessoa abre com a própria chave. */
+  function telaChave(raiz, recusada) {
+    cabecalho(raiz, 'Sua chave da Central', 'escudo');
+    var c = el('form', 'b-cartao');
+    c.noValidate = true;
+    c.appendChild(el('p', null, 'Cada pessoa abre a Central com a própria chave. Quem gera é o JokesD, que manda em privado. Cole a sua aqui: ela fica só neste navegador.'));
+    if (recusada) c.appendChild(el('p', 'b-erro', 'A chave guardada não foi aceita e foi apagada. Peça uma nova ao JokesD.'));
+    var rotulo = el('label', 'b-campo-texto');
+    rotulo.appendChild(el('span', null, 'Chave'));
+    var entrada = el('input');
+    entrada.type = 'text';
+    entrada.name = 'chave';
+    entrada.autocomplete = 'off';
+    entrada.spellcheck = false;
+    entrada.setAttribute('autocapitalize', 'off');
+    entrada.placeholder = '0000-0000-0000-0000-0000-0000-0000-0000';
+    rotulo.appendChild(entrada);
+    c.appendChild(rotulo);
+    var nota = el('p', 'b-nota');
+    nota.id = 'chave-nota';
+    nota.setAttribute('role', 'status');
+    entrada.setAttribute('aria-describedby', 'chave-nota');
+    c.appendChild(nota);
+    var ok = botaoComIcone('b-botao', 'certo', 'Guardar e abrir');
+    ok.type = 'submit';
+    c.appendChild(ok);
+    c.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!guardarChave(estado.quem, entrada.value)) {
+        nota.textContent = normalizarChave(entrada.value) ? 'Não deu para guardar neste navegador. Confira se ele aceita guardar dados do site.' : 'A chave tem 32 letras e números (de 0 a 9 e de a até f). Confira se copiou inteira.';
+        nota.className = 'b-nota b-erro';
+        entrada.setAttribute('aria-invalid', 'true');
+        entrada.focus();
+        return;
+      }
+      iniciar();
+    });
+    raiz.appendChild(c);
+    entrada.focus();
+  }
+
+  /* Enquanto o servidor lê as planilhas (pode levar segundos): o esqueleto do Início, em vez de uma tela vazia, e um
+     aviso honesto se demorar. sl-skeleton é do Shoelace; com movimento reduzido ele fica parado. */
+  function esqueleto(raiz) {
+    var c = el('div', 'b-esqueleto');
+    c.setAttribute('aria-hidden', 'true');
+    [['b-esq-curto'], ['b-esq-titulo'], ['b-esq-bloco'], ['b-esq-linha'], ['b-esq-linha'], ['b-esq-linha']].forEach(function (cl) {
+      var s = el('sl-skeleton', cl[0]);
+      s.setAttribute('effect', matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'sheen');
+      c.appendChild(s);
+    });
+    var aviso = el('p', 'b-vazio', 'Lendo as planilhas da semana…');
+    aviso.setAttribute('role', 'status');
+    raiz.appendChild(aviso);
+    raiz.appendChild(c);
+    return setTimeout(function () { aviso.textContent = 'Ainda lendo as planilhas. Na primeira vez do dia pode passar de 20 segundos.'; }, 8000);
+  }
+
+  function iniciar() {
+    var raiz = document.getElementById('conteudo');
+    raiz.textContent = '';
+    var demora = esqueleto(raiz);
+    carregar().then(function (d) {
+      clearTimeout(demora);
+      if (d.precisaChave) {
+        raiz.textContent = '';
+        telaChave(raiz, d.chaveRecusada);
+        document.title = 'Sua chave · Central do Ministério';
+        return;
+      }
+      if (d.erro) throw new Error(d.erro);
+      estado.dados = d;
+      estado.usuario = d.usuario;
+      document.getElementById('aviso-exemplo').hidden = !d.exemplo;
+      mostrarQuem(d.usuario);
+      navegar();
+    }).catch(function (e) {
+      clearTimeout(demora);
+      raiz.textContent = '';
+      cabecalho(raiz, 'Não deu para abrir a Central', 'aviso');
+      var de = botaoComIcone('b-botao', 'atualizar', 'Tentar de novo');
+      de.type = 'button';
+      de.addEventListener('click', iniciar);
+      raiz.appendChild(vazio('aviso', 'Erro ao carregar', e.message + '. Se continuar, avise a liderança com o texto acima.', de));
+      de.focus();
+    });
+  }
+
+  iniciar();
+})();
