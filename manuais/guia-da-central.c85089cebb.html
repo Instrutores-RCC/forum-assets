@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia da Central do SRC</title>
+<meta name="description" content="Cada tela da Central do SRC, para que serve e quem vê.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;family=Ubuntu+Mono:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --degrau: rgba(0,24,48,.28); --listra: #fdfdfd;
+  --fundo: var(--azul-claro); --elevado: #e7edf4; --cartao: #fdfdfd;
+  --borda: #b3c4d5; --borda-forte: #6f8398;
+  --texto: #0a1f38; --texto2: #3b4b5e; --texto3: #4a5a6d;
+  --titulo: #00427b; --link: #005fb2; --marca: #005fb2; --marca-escura: #00427b;
+  --rosa-marca: #a52381; --sobre-marca: #fdfdfd; --azul-claro: #e3effb;
+  --rosa-texto: #a52381; --rosa-claro: #fde6f6;
+  --indigo: #584db9; --indigo-claro: #efedff;
+  --ok: #1d6b3f; --ok-claro: #e8f6ee; --ambar: #7a4b00; --ambar-claro: #fff1d6;
+  --sf-texto: #fdfdfd; --sf-texto2: var(--sobre-marca); --sf-borda: var(--marca-escura);
+  --foco: #e82cb4; --fio: #e3e9ef; --sf-titulo: #fdfdfd; --sf-borda-forte: #6d93ba; --ct-titulo: #00427b;
+  --envelope: repeating-linear-gradient(135deg,#005fb2 0 10px,#fdfdfd 10px 13px,#a52381 13px 23px,#fdfdfd 23px 26px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 60px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.55 'Ubuntu', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--rosa-claro); color: var(--rosa-texto); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; border-radius: 6px; }
+.mono { font-family: 'Ubuntu Mono', monospace; font-weight: 700; }
+
+/* faixa de topo lisa, como a da Central: listra de envelope em cima, hamster à direita */
+.faixa { position: relative; overflow: hidden; background: var(--marca); border-bottom: 1px solid var(--sf-borda); color: var(--sobre-marca); }
+.faixa::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--envelope); }
+.faixa-in { position: relative; max-width: 860px; margin: 0 auto; min-height: 122px; padding: 20px 132px 16px 16px; display: flex; flex-direction: column; justify-content: center; }
+.faixa .rotulo { font-size: 12px; font-weight: 700; color: var(--sf-texto); }
+.faixa h1 { margin: 2px 0 0; font-size: 20px; line-height: 1.15; color: var(--sf-titulo); text-wrap: balance; }
+.hamster { position: absolute; right: -14px; bottom: 0; width: 152px; height: 122px; image-rendering: pixelated; pointer-events: none; }
+
+main { max-width: 860px; margin: 0 auto; padding: 16px 12px 8px; }
+.intro { margin: 0 4px 12px; max-width: 65ch; font-size: 14px; color: var(--titulo); }
+
+/* abas: as mesmas pastas da Central; a aberta é a ficha clara com a linha rosa em cima */
+.segmentado { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 2px 4px; margin-top: 4px; padding: 8px 8px 0; border-radius: 8px 8px 0 0; background: var(--marca); border-bottom: 2px solid var(--sf-borda-forte); }
+.segmentado a { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--sf-borda); border-bottom: 0; border-radius: 6px 6px 0 0; color: var(--sf-texto2); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.segmentado a:hover { background: var(--marca-escura); color: var(--sf-texto); }
+.segmentado a:focus-visible { outline-color: var(--sobre-marca); }
+.aba { scroll-margin-top: 60px; margin-bottom: 20px; }
+
+/* conteúdo da aba: uma lista clara, um item por assunto, separados por um fio */
+.lista { background: var(--cartao); color: var(--texto); border-radius: 0 0 8px 8px; overflow: hidden; }
+.item { padding: 14px 16px 18px; scroll-margin-top: 60px; }
+.item + .item { border-top: 1px solid var(--fio); }
+.item:target { box-shadow: inset 3px 0 0 var(--rosa-texto); }
+.item > h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.25; color: var(--titulo); }
+h3 { margin: 18px 0 6px; font-size: 15px; color: var(--titulo); }
+p { margin: 8px 0; max-width: 70ch; }
+
+
+/* Onde: o caminho na tela */
+.onde { margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; background: var(--azul-claro); max-width: none; line-height: 1.9; }
+.onde .rot { display: inline-block; margin-right: 8px; line-height: 1.3; font-size: 12px; font-weight: 700; color: var(--link); border: 2px solid currentColor; border-radius: 4px; padding: 1px 6px; transform: rotate(-2deg); }
+.caminho { font-weight: 700; color: var(--titulo); }
+.caminho .sep { color: var(--texto3); font-weight: 400; margin: 0 2px; }
+
+/* aviso: faixa de envelope aéreo no topo */
+.aviso { margin: 14px 0 0; padding: 16px 14px 10px; border: 1px solid var(--borda-forte); border-radius: 6px; background: repeating-linear-gradient(135deg, var(--marca) 0 10px, var(--cartao) 10px 20px) top/100% 6px no-repeat, var(--cartao); color: var(--texto2); max-width: none; }
+.aviso b { color: var(--texto); }
+
+/* passos numerados */
+ol.passos { list-style: none; margin: 8px 0 0; padding: 0; counter-reset: p; }
+ol.passos li { counter-increment: p; position: relative; padding: 4px 0 4px 36px; margin: 4px 0; min-height: 30px; }
+ol.passos li::before { content: counter(p); position: absolute; left: 0; top: 3px; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--borda-forte); border-radius: 6px; background: var(--cartao); color: var(--titulo); font: 700 13px 'Ubuntu Mono', monospace; box-shadow: 0 2px 0 var(--degrau); }
+ul.pontos { margin: 8px 0 0; padding-left: 20px; }
+ul.pontos li { margin: 5px 0; }
+ul.pontos li::marker { color: var(--rosa-texto); }
+
+/* tabela: vira lista de duas linhas no celular */
+.tabela { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.tabela th { text-align: left; font-size: 12px; color: var(--texto2); padding: 6px 8px; border-bottom: 2px solid var(--borda-forte); }
+.tabela td { padding: 10px 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+.tabela tr:last-child td { border-bottom: 0; }
+.tabela td:first-child { font-weight: 700; width: 42%; }
+@media (max-width: 560px) {
+  .tabela thead { display: none; }
+  .tabela, .tabela tbody, .tabela tr, .tabela td { display: block; width: auto; }
+  .tabela tr { padding: 10px 0; border-bottom: 1px solid var(--borda); }
+  .tabela tr:last-child { border-bottom: 0; }
+  .tabela td, .tabela td:first-child { padding: 2px 0; border: 0; width: auto; }
+}
+
+/* carimbo de status, igual ao da Central */
+.carimbo { display: inline-flex; align-items: center; min-height: 24px; padding: 0 7px; border: 2px solid currentColor; border-radius: 4px; transform: rotate(-2deg); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; }
+tr:nth-child(even) .carimbo { transform: rotate(1.5deg); }
+.c-ok { color: var(--ok); background: var(--ok-claro); }
+.c-falta { color: var(--ambar); background: var(--ambar-claro); }
+.c-hoje { color: var(--rosa-texto); background: var(--rosa-claro); }
+.c-espera { color: var(--link); background: var(--azul-claro); }
+
+.c-roxo { color: var(--indigo); background: var(--indigo-claro); }
+.quem { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 10px; }
+
+/* print da Central: tela de celular, do tamanho de um celular */
+.print { margin: 14px auto 6px; max-width: 280px; text-align: center; }
+.print img { display: block; width: 100%; height: auto; border: 1px solid var(--borda-forte); border-radius: 10px; box-shadow: 0 3px 0 var(--degrau); }
+.print figcaption { margin-top: 8px; font-size: 12px; color: var(--texto2); }
+
+/* exemplo de cartão da Central */
+.exemplo { margin: 12px 0 4px; padding: 10px 14px; border: 1px dashed var(--borda-forte); border-radius: 10px; background: var(--elevado); max-width: 420px; }
+.exemplo .nome { font-weight: 700; color: var(--texto); }
+.exemplo .sub { color: var(--texto2); font-size: 13px; }
+.exemplo .carimbo { margin-top: 6px; }
+
+/* botão principal: abrir a Central */
+.botao { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin-top: 12px; padding: 0 20px; border: 2px solid var(--marca-escura); border-radius: 8px; background: var(--marca); color: var(--sobre-marca); font-weight: 700; text-decoration: none; box-shadow: 0 3px 0 var(--marca-escura); }
+.botao:active { transform: translateY(3px); box-shadow: none; }
+
+/* dúvidas: linhas que abrem, como no Manual da Central */
+.duvidas { padding-bottom: 6px; }
+.duvidas details { border-top: 1px solid var(--borda); }
+.duvidas details:first-of-type { border-top: 0; }
+.duvidas summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 4px; font-weight: 700; color: var(--texto); transition: background-color 150ms; }
+.duvidas summary::-webkit-details-marker { display: none; }
+.duvidas summary:hover { background: var(--elevado); }
+.duvidas summary svg { flex: none; width: 20px; height: 20px; color: var(--texto3); transition: transform 150ms; }
+.duvidas details[open] summary svg { transform: rotate(90deg); }
+.duvidas details p { margin: 0 0 14px 36px; color: var(--texto2); }
+
+footer { text-align: center; color: var(--texto3); font-size: 12px; padding: 4px 16px 24px; }
+
+@media (min-width: 721px) {
+  .faixa-in { min-height: 150px; padding: 28px 210px 22px 24px; }
+  .faixa h1 { font-size: 30px; }
+  main { padding-top: 20px; }
+  .hamster { right: 24px; }
+}
+@media (max-width: 420px) { .segmentado a { padding: 0 6px; font-size: 13px; } }
+/* sem script: a aba aberta é a do endereço (#id) ou a que tem o item do endereço; sem endereço, a primeira.
+   Navegador sem :has() ignora este bloco e mostra todas as abas, uma embaixo da outra. */
+@supports selector(:has(*)) {
+  .aba { display: none; }
+  .aba:target, .aba:has(:target), main:not(:has(.aba:target, .aba :target)) .aba:first-of-type { display: block; }
+  main:has(#parte-comecar:target, #parte-comecar :target) .segmentado a[href="#parte-comecar"], main:has(#parte-agora:target, #parte-agora :target) .segmentado a[href="#parte-agora"], main:has(#parte-funcao:target, #parte-funcao :target) .segmentado a[href="#parte-funcao"], main:has(#parte-gestao:target, #parte-gestao :target) .segmentado a[href="#parte-gestao"], main:has(#parte-mais:target, #parte-mais :target) .segmentado a[href="#parte-mais"], main:not(:has(.aba:target, .aba :target)) .segmentado a:first-child { background: var(--cartao); color: var(--ct-titulo); border-color: var(--cartao); box-shadow: inset 0 3px 0 var(--rosa-marca); }
+}
+</style>
+</head>
+<body>
+<header class="faixa">
+  <div class="faixa-in">
+    <span class="rotulo">Setor de Relações Comunicativas</span>
+    <h1>Guia da Central do SRC</h1>
+  </div>
+  <img class="hamster" src="img/hamster.90dcb5f777.png" width="152" height="122" alt="">
+</header>
+
+<main>
+<p class="intro">Veja onde fazer cada tarefa na Central do SRC. O menu muda conforme o seu acesso.</p>
+
+<nav class="segmentado" aria-label="Partes do guia">
+  <a href="#parte-comecar">Começar</a>
+  <a href="#parte-agora">Agora e Escala</a>
+  <a href="#parte-funcao">Uma função</a>
+  <a href="#parte-gestao">Supervisão e Liderança</a>
+  <a href="#parte-mais">Mais</a>
+</nav>
+
+<section class="aba" id="parte-comecar" aria-label="Começar">
+<div class="lista">
+<article class="item" id="comecar">
+  <h2>Antes de começar</h2>
+  <p>Entre no fórum antes de abrir a Central. Ela é uma página do fórum e reconhece você pela sua conta.</p>
+  <ul class="pontos">
+    <li>Se aparecer <b>Falta a sua senha</b>, digite a senha da Central ou a chave pessoal ainda válida e toque em <b>Entrar</b>. Se perdeu o acesso, peça uma nova senha à liderança em privado.</li>
+    <li>Na Secretaria e na Liderança, use <b>Criar senha</b> ou <b>Trocar senha</b> no fim da tela. Escolha de 6 a 64 caracteres e toque em <b>Salvar senha</b>. Use uma senha exclusiva e guarde-a em sigilo. O navegador lembra a senha.</li>
+    <li><b>Tema:</b> o botão de lua ou sol no topo troca entre claro e escuro.</li>
+    <li>Confira a conta antes de enviar. Os requerimentos saem pela sua conta do fórum. A conta do SRC envia a carta de boas-vindas e as MPs de promoção a secretário e de senha.</li>
+  </ul>
+  <a class="botao" href="https://www.policiarcc.com/h471-ins-src-central" target="_top">Abrir a Central do SRC</a>
+</article>
+
+<article class="item" id="menu">
+  <h2>O menu de cada cargo</h2>
+  <p>Os números em <b>Supervisão</b>, <b>Liderança</b> e <b>Propostas</b> indicam pendências. Em <b>Mais</b>, o número indica mudanças que você ainda não viu.</p>
+  <table class="tabela">
+    <thead><tr><th>Cargo</th><th>Abas</th></tr></thead>
+    <tbody>
+      <tr><td>Analista</td><td><span class="caminho">Agora · Escala · Propostas · Mais</span></td></tr>
+      <tr><td>Designer do SRC</td><td><span class="caminho">Agora · Escala · Artes · Propostas · Mais</span></td></tr>
+      <tr><td>Secretário</td><td><span class="caminho">Agora · Escala · Supervisão · Propostas · Mais</span></td></tr>
+      <tr><td>Liderança</td><td><span class="caminho">Agora · Escala · Supervisão · Liderança · Propostas · Mais</span></td></tr>
+      <tr><td>Perfil Ministério</td><td><span class="caminho">RH</span> (Promoções e projetos)</td></tr>
+    </tbody>
+  </table>
+  <p>A aba <b>Propostas</b> é a Ouvidoria do SRC. Ela não aparece para quem só tem acesso externo pelos INS ou por um órgão. Com o envio aberto, escolha <b>Enviar</b>, informe o tipo, o tema e a descrição e selecione o destino da proposta. Acompanhe o resultado em <b>Lista › Minhas</b>. O veredito também aparece em <b>Agora</b> por sete dias. Consulte <b>Como escrever</b> para preparar o texto e <b>Parcial</b> para ver o andamento. Quem avalia usa <b>Avaliar</b> para votar ou decidir.</p>
+</article>
+</div>
+</section>
+
+<section class="aba" id="parte-agora" aria-label="Agora e Escala">
+<div class="lista">
+<article class="item" id="agora">
+  <h2>Agora</h2>
+  <p class="quem"><span class="carimbo c-espera">Equipe do SRC</span></p>
+  <p>Abra o cartão da função mais urgente ou toque numa tarefa da lista. No topo, use <b>Registrar função fora da escala</b> se realizou uma tarefa que não estava na sua escala.</p>
+  <table class="tabela">
+    <thead><tr><th>Linha</th><th>Quem vê</th></tr></thead>
+    <tbody>
+      <tr><td>Concluir, Refazer o print</td><td>Quem tem função aberta ou print reprovado.</td></tr>
+      <tr><td>Enviar a arte</td><td>Designer e liderança quando há uma arte pendente. Abra Artes para ver o pedido e informar o link.</td></tr>
+      <tr><td>Acompanhar, Conferir print e Fiscalizar</td><td>Quem supervisiona acompanha as funções, confere as provas e verifica prazos vencidos.</td></tr>
+      <tr><td>Decidir registro ou Decidir</td><td>A Secretaria confere os registros da sua equipe. A liderança vê os pedidos fora da escala.</td></tr>
+      <tr><td>Liberar acesso</td><td>A liderança confere as divergências de acesso.</td></tr>
+      <tr><td>Passar</td><td>Secretário e liderança: função cujo dono está de licença ou saiu do setor.</td></tr>
+    </tbody>
+  </table>
+  <figure class="print"><img src="img/agora.3573496ec0.webp" width="390" height="760" loading="lazy" alt="Tela Agora no perfil de secretário, com Registrar, Concluir, Justificar e as cinco abas do menu"><figcaption>O Agora de um secretário, na prévia com dados de exemplo.</figcaption></figure>
+  <p>Abra <b>Passar</b> para ver a lista de funções e as opções de aviso por MP à liderança. Em <b>Agora</b> você também pode consultar os <b>Melhores do mês</b>.</p>
+</article>
+
+<article class="item" id="escala">
+  <h2>Escala</h2>
+  <p class="quem"><span class="carimbo c-espera">Equipe do SRC</span></p>
+  <p>A escala abre em <b>Minhas</b> se houver função para você. Escolha <b>Todas</b> para ver a equipe. Quem tem acesso à escala da Secretaria pode alternar entre <b>Analistas</b> e <b>Secretários</b>.</p>
+  <ul class="pontos">
+    <li><b>Título da semana:</b> o período, com <b>Semana anterior</b> e <b>Atualizar</b> ao lado.</li>
+    <li>A faixa da semana mostra o total de funções, as concluídas e as não concluídas. A eficiência aparece quando já há funções fechadas.</li>
+    <li>Se a escala seguinte já estiver pronta, abra <b>Próxima semana › Ver as funções</b> depois da semana atual.</li>
+    <li><b>Filtros:</b> Todas, Atrasadas, Pendentes e Concluídas. Em <b>Filtrar</b>, a área ou "Minha". Se supervisiona funções, use também <b>Que fiscalizo</b>.</li>
+    <li><b>Cartões:</b> cada função mostra o nome ("Função C182"), a área, quem faz, o supervisor e a situação. Toque para abrir.</li>
+  </ul>
+  <div class="exemplo" aria-label="Exemplo de cartão da Escala">
+    <div class="nome">Função <span class="mono">C182</span> · Divulgação</div>
+    <div class="sub">Reunião Quinzenal (sexta) · Ana.Vel · Supervisão: Tobi.Mar</div>
+    <span class="carimbo c-espera">Pendente</span>
+  </div>
+</article>
+</div>
+</section>
+
+<section class="aba" id="parte-funcao" aria-label="Uma função">
+<div class="lista">
+<article class="item" id="funcao">
+  <h2>A tela de uma função</h2>
+  <p class="quem"><span class="carimbo c-espera">Equipe do SRC</span></p>
+  <p>Abra a função na Escala ou em Agora. Os passos dependem da tarefa.</p>
+  <ol class="passos">
+    <li><b>Como fazer:</b> prazo, onde postar e o passo a passo do manual, com a descrição pronta para copiar.</li>
+    <li><b>Lista</b> reúne os dados da semana para a divulgação, como promoções e projetos aprovados.</li>
+    <li><b>Arte</b> mostra a imagem pronta ou o atalho para gerá-la. No WhatsApp, a função de domingo passou de Novidades da Semana para <b>Destaques da Semana</b>. Gere a imagem nesse passo. A MP <b>Novidades da Semana</b> continua separada no Gerador de BBCode.</li>
+    <li><b>Texto:</b> o modelo do manual já com a lista da semana, para copiar.</li>
+  </ol>
+  <figure class="print"><img src="img/funcao-supervisor.1990d6c467.webp" width="390" height="760" loading="lazy" alt="Função de analista aberta no celular. Em Fiscalização aparecem Marcar não realizada, Concluir eu mesmo, Concluir sem prova e Postar por."><figcaption>A função vista por quem supervisiona.</figcaption></figure>
+  <p>Embaixo ficam <b>Concluir</b> e <b>Justificar</b>. Quando o passo Lista mostra "Falta a lista", aparece o atalho para justificar sem conteúdo.</p>
+  <p>Antes de trocar uma função de analista, peça autorização a um secretário ou superior. Se já fez a postagem de outra pessoa, use <b>Postar por</b> na função aberta dela. Cole a prova e preencha a justificativa quando solicitada. Para analistas, a opção vale na escala de analistas. Para Secretaria e liderança, vale nas duas escalas. Nenhuma função de Supervisão aceita <b>Postar por</b>.</p>
+  <p>Em <b>Fiscalização</b>, as opções dependem da função e do seu acesso. Em <b>Concluir</b>, você pode registrar a entrega. <b>Concluir sem prova</b> exige motivo e mantém o nome de quem recebeu a função. Em <b>Repassar</b>, você pode transferir, assumir ou liberar postagem atrasada. Em <b>Ajustar</b>, pode mudar o prazo, justificar ou marcar como não realizada. Consulte o Manual de Funções dos Secretários para decidir qual ação usar.</p>
+</article>
+
+<article class="item" id="concluir">
+  <h2>Concluir e Justificar</h2>
+  <p class="quem"><span class="carimbo c-espera">Dono da função</span></p>
+  <p class="onde"><span class="rot">Onde</span><span class="caminho">Agora <span class="sep">›</span> Concluir</span> ou <span class="caminho">a função <span class="sep">›</span> Concluir</span></p>
+  <ol class="passos">
+    <li>Faça a função no lugar de sempre.</li>
+    <li>Toque em <b>Concluir</b>, cole o link do post, print ou tópico em <b>Link da prova</b> e toque em <b>Enviar conclusão</b>.</li>
+    <li>Quem supervisiona confere a prova. Se reprovar, aparece no Agora a linha <b>Refazer o print</b>, com o motivo.</li>
+  </ol>
+  <p>Não deu para fazer? Toque em <b>Justificar</b>, escreva o motivo e toque em <b>Enviar justificativa</b>. O Regimento dá até 24 horas após o prazo da função para justificar. Depois do prazo, a Central pode recusar a justificativa comum. Se aceitar, a função conta como não concluída. Se o envio falhar, avise a Secretaria dentro das 24 horas.</p>
+  <p><b>Faltou conteúdo na semana?</b> Nas funções que dependem de algo da semana (promovidos, novidades, mesversário, aniversário, melhores, destaques), o Justificar pergunta o motivo primeiro:</p>
+  <ul class="pontos">
+    <li><b>Não houve promovidos</b> (o nome muda pela função: "Não houve destaques", "Ninguém fez mesversário"...): o motivo já vem pronto. Toque em <b>Justificar sem conteúdo</b>. Conta como justificada sem atraso, mesmo depois do prazo. O secretário confere.</li>
+    <li><b>Outro motivo</b>: a justificativa de sempre.</li>
+  </ul>
+</article>
+</div>
+</section>
+
+<section class="aba" id="parte-gestao" aria-label="Supervisão e Liderança">
+<div class="lista">
+<article class="item" id="supervisao">
+  <h2>Supervisão</h2>
+  <p class="quem"><span class="carimbo c-roxo">Secretário</span><span class="carimbo c-hoje">Liderança</span></p>
+  <p>A Central abre a primeira lista com pendências contadas. Se não houver nenhuma, abre <b>Supervisões</b>.</p>
+  <table class="tabela">
+    <thead><tr><th>Aba</th><th>Para que serve</th></tr></thead>
+    <tbody>
+      <tr><td>Conferir</td><td>Confira a prova ou a justificativa sem conteúdo. Toque no print para ampliar. Se reprovar, informe o motivo.</td></tr>
+      <tr><td>Aprovações</td><td>A liderança acompanha a conferência das entregas de toda a equipe.</td></tr>
+      <tr><td>Registros</td><td>Secretário: registros fora da escala dos seus analistas.</td></tr>
+      <tr><td>Fiscalizar</td><td>Funções que venceram sem conclusão.</td></tr>
+      <tr><td>Supervisões</td><td>Acompanhe as funções que você supervisiona.</td></tr>
+      <tr><td>Requerimentos</td><td>Confira os pedidos do tópico [SRC] Requerimentos de Membros. A decisão fica na Central. Atualize a listagem à mão e só depois publique o aviso de atualização com sua TAG.</td></tr>
+      <tr><td>Admitir</td><td>Registre a entrada e confira se o requerimento saiu no fórum. A conta do SRC envia a carta de boas-vindas.</td></tr>
+      <tr><td>Emblema</td><td>Compare os grupos e o acesso ao subfórum com a listagem. Em <b>Todos</b>, confira também as pendências de saída e licença dos INS.</td></tr>
+      <tr><td>Advertências</td><td>Consulte observações e advertências internas. Para aplicar, é preciso ter acesso ao quadro. Secretário só aplica a analista. Confira as opções de post e MP pela sua conta antes de confirmar.</td></tr>
+    </tbody>
+  </table>
+  <figure class="print"><img src="img/supervisao.9454417229.webp" width="390" height="760" loading="lazy" alt="Supervisão na lista Conferir, com Abrir o print, Aprovar e Recusar"><figcaption>Supervisão, na lista Conferir.</figcaption></figure>
+  <p>A Supervisão de cada secretário fecha sozinha quando as funções dela estão resolvidas. O passo a passo está no Manual de Funções dos Secretários.</p>
+</article>
+
+<article class="item" id="lideranca">
+  <h2>Liderança</h2>
+  <p class="quem"><span class="carimbo c-hoje">Liderança</span></p>
+  <p>O cartão <b>Próxima semana</b> indica se a escala já está montada. Abaixo dele, escolha uma das opções em <b>Esta semana</b>, <b>Equipe</b> ou <b>A Central</b>.</p>
+  <table class="tabela">
+    <thead><tr><th>Aba</th><th>Para que serve</th></tr></thead>
+    <tbody>
+      <tr><td>Passar funções</td><td>Aparece quando há funções para redistribuir.</td></tr>
+      <tr><td>Pedidos</td><td>Aprove ou recuse registros fora da escala de outras pessoas.</td></tr>
+      <tr><td>Montar escala</td><td>Escolher o cargo (Analistas ou Secretários), o período e as funções. A Central sugere quem faz cada uma. Confira os nomes antes de publicar.</td></tr>
+      <tr><td>Em lote</td><td>Tirar ou passar várias funções de uma vez, com prévia antes de confirmar.</td></tr>
+      <tr><td>Carga de cada membro</td><td>Confira quantos pontos cada pessoa tem na semana antes de distribuir funções.</td></tr>
+      <tr><td>Desempenho</td><td>Cada membro com a semana aberta, as últimas semanas, o pulso, os registros e as advertências, e as funções assumidas por secretários.</td></tr>
+      <tr><td>Pódio dos meses</td><td>Consulte os resultados mensais e copie a lista de quem bateu a meta nas últimas quatro semanas fechadas para o Ranking Interno dos INS. Escala extra não entra nessa meta.</td></tr>
+      <tr><td>Acessos</td><td>Compare os papéis com a listagem. Se alguém perdeu a senha, gere outra e envie em privado. A anterior deixa de valer.</td></tr>
+      <tr><td>Funções e textos</td><td>Consulte o catálogo e ajuste as funções e os textos da escala.</td></tr>
+      <tr><td>Cobrança</td><td>Confira a configuração de envio e o último pedido de cobrança.</td></tr>
+      <tr><td>Promoções e projetos</td><td>Preencha as listas da semana para as divulgações.</td></tr>
+      <tr><td>Como manter a Central</td><td>Consulte o guia de manutenção.</td></tr>
+    </tbody>
+  </table>
+  <p>Monte primeiro a escala dos secretários e depois a dos analistas. Assim a Supervisão de cada secretário já lista as funções que ele supervisiona.</p>
+</article>
+</div>
+</section>
+
+<section class="aba" id="parte-mais" aria-label="Mais">
+<div class="lista">
+<article class="item" id="mais">
+  <h2>Mais</h2>
+  <p class="quem"><span class="carimbo c-espera">Equipe do SRC</span></p>
+  <table class="tabela">
+    <thead><tr><th>Item</th><th>Para que serve</th></tr></thead>
+    <tbody>
+      <tr><td>Registrar função fora da escala</td><td>Avisar que você fez uma função que não estava na escala. Quem decide é a liderança ou o seu supervisor.</td></tr>
+      <tr><td>Postar requerimento</td><td>Escolha licença, prolongamento, retorno, saída ou transferência de conta. Confira os dados e publique no tópico [SRC] Requerimentos de Membros pela sua conta. A Secretaria e a liderança também podem postar entrada, promoção, rebaixamento, expulsão, reintegração e advertência.</td></tr>
+      <tr><td>Gerar arte</td><td>Escolha o modelo e baixe o PNG. Para <b>Aprovados na AQOI</b> e <b>Destaques da semana</b>, informe nick e cargo, uma pessoa por linha. Em Destaques, inclua também a conquista.</td></tr>
+      <tr><td>Gerador de BBCode</td><td>MP da reunião, novidades, destaque e ATA prontos para colar.</td></tr>
+      <tr><td>Manual de Funções</td><td>Como fazer cada função, por área, com busca.</td></tr>
+      <tr><td>Membros</td><td>Consulte a equipe conforme seu acesso. A Secretaria pode remover analistas. A liderança também pode remover outros cargos. Em caso de erro, confira <b>Removidos pela Central › Desfazer</b> para restaurar a linha da listagem.</td></tr>
+      <tr><td>Guia de Wired</td><td>Abra o guia em outra página.</td></tr>
+      <tr><td>Semanas anteriores</td><td>As escalas que já viraram, só para ler.</td></tr>
+      <tr><td>O que mudou</td><td>Tudo que mudou na Central, a mais nova primeiro. Um número no Mais avisa quando tem coisa que você ainda não viu.</td></tr>
+    </tbody>
+  </table>
+  <p>Quem tem permissão para cuidar do RH e outro papel no SRC encontra <b>Promoções e projetos</b> em <b>Mais</b>. A liderança acessa pelo menu <b>Liderança</b>.</p>
+</article>
+
+<article class="item" id="promocoes">
+  <h2>Promoções e projetos</h2>
+  <p class="quem"><span class="carimbo c-ok">Ministério</span><span class="carimbo c-hoje">Liderança</span></p>
+  <p>O perfil Ministério abre diretamente em <b>RH</b>. A liderança e quem a Central reconhece como ministro ou estagiário dos INS também podem preencher as listas de promoções no oficialato, promoções internas e projetos aprovados. Confira os textos em <b>Postar</b>. As listas também aparecem nas funções de divulgação.</p>
+</article>
+</div>
+</section>
+</main>
+<footer>Setor de Relações Comunicativas · Companhia dos Instrutores</footer>
+</body>
+</html>
