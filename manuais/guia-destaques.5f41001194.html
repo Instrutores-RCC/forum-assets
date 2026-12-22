@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Destaques da Semana | Central do SRC</title>
+<meta name="description" content="Onde encontrar os nicks, confirmar as conquistas e preparar as artes para o WhatsApp.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&amp;family=Ubuntu+Mono:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --degrau: rgba(0,24,48,.28); --listra: #fdfdfd;
+  --fundo: var(--azul-claro); --elevado: #e7edf4; --cartao: #fdfdfd;
+  --borda: #b3c4d5; --borda-forte: #6f8398;
+  --texto: #0a1f38; --texto2: #3b4b5e; --texto3: #4a5a6d;
+  --titulo: #00427b; --link: #005fb2; --marca: #005fb2; --marca-escura: #00427b;
+  --rosa-marca: #a52381; --sobre-marca: #fdfdfd; --azul-claro: #e3effb;
+  --rosa-texto: #a52381; --rosa-claro: #fde6f6;
+  --indigo: #584db9; --indigo-claro: #efedff;
+  --ok: #1d6b3f; --ok-claro: #e8f6ee; --ambar: #7a4b00; --ambar-claro: #fff1d6;
+  --sf-texto: #fdfdfd; --sf-texto2: var(--sobre-marca); --sf-borda: var(--marca-escura);
+  --foco: #e82cb4; --fio: #e3e9ef; --sf-titulo: #fdfdfd; --sf-borda-forte: #6d93ba; --ct-titulo: #00427b;
+  --envelope: repeating-linear-gradient(135deg,#005fb2 0 10px,#fdfdfd 10px 13px,#a52381 13px 23px,#fdfdfd 23px 26px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 60px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.55 'Ubuntu', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--rosa-claro); color: var(--rosa-texto); }
+a { color: var(--link); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; border-radius: 6px; }
+.mono { font-family: 'Ubuntu Mono', monospace; font-weight: 700; }
+
+/* faixa de topo lisa, como a da Central: listra de envelope em cima, hamster à direita */
+.faixa { position: relative; overflow: hidden; background: var(--marca); border-bottom: 1px solid var(--sf-borda); color: var(--sobre-marca); }
+.faixa::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--envelope); }
+.faixa-in { position: relative; max-width: 860px; margin: 0 auto; min-height: 122px; padding: 20px 132px 16px 16px; display: flex; flex-direction: column; justify-content: center; }
+.faixa .rotulo { font-size: 12px; font-weight: 700; color: var(--sf-texto); }
+.faixa h1 { margin: 2px 0 0; font-size: 20px; line-height: 1.15; color: var(--sf-titulo); text-wrap: balance; }
+.hamster { position: absolute; right: -14px; bottom: 0; width: 152px; height: 122px; image-rendering: pixelated; pointer-events: none; }
+
+main { max-width: 860px; margin: 0 auto; padding: 16px 12px 8px; }
+.intro { margin: 0 4px 12px; max-width: 65ch; font-size: 14px; color: var(--titulo); }
+
+/* abas: as mesmas pastas da Central; a aberta é a ficha clara com a linha rosa em cima */
+.segmentado { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 2px 4px; margin-top: 4px; padding: 8px 8px 0; border-radius: 8px 8px 0 0; background: var(--marca); border-bottom: 2px solid var(--sf-borda-forte); }
+.segmentado a { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 10px; border: 1px solid var(--sf-borda); border-bottom: 0; border-radius: 6px 6px 0 0; color: var(--sf-texto2); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.segmentado a:hover { background: var(--marca-escura); color: var(--sf-texto); }
+.segmentado a:focus-visible { outline-color: var(--sobre-marca); }
+.segmentado a { padding: 0 6px; }
+section { background: var(--cartao); padding: 20px 16px; }
+section + section { border-top: 1px solid var(--borda); }
+section:last-child { border-radius: 0 0 8px 8px; }
+h2, h3 { color: var(--titulo); line-height: 1.25; }
+h2 { font-size: 20px; margin: 0 0 12px; }
+h3 { font-size: 17px; margin: 0 0 8px; }
+p, ol { margin: 8px 0; }
+ol { padding-left: 20px; }
+li + li { margin-top: 8px; }
+li::marker { color: var(--titulo); font-weight: 700; }
+.fontes { display: grid; gap: 24px; margin-top: 20px; }
+article { border-top: 3px solid var(--marca); padding-top: 12px; }
+.exemplo { padding: 12px; background: var(--azul-claro); border-radius: 8px; margin-top: 12px; }
+.exemplo b { color: var(--titulo); font-size: 13px; }
+dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin: 8px 0 0; font-size: 14px; }
+dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+figure { margin: 0; }
+figure img { display: block; width: 100%; max-width: 390px; border: 1px solid var(--borda); border-radius: 8px; }
+figcaption { font-size: 13px; color: var(--texto2); margin-top: 6px; }
+.etapa { display: grid; gap: 14px; align-items: start; }
+footer { text-align: center; padding: 14px; }
+@media (min-width: 710px) {
+  .fontes, .etapa { grid-template-columns: 1fr 1fr; gap: 24px; }
+  .faixa h1 { font-size: 30px; }
+  section { padding: 24px; }
+}
+@media (max-width: 360px) { .segmentado a { font-size: 12px; padding: 0 3px; } }
+</style>
+</head>
+<body>
+<header class="faixa">
+  <div class="faixa-in">
+    <span class="rotulo">CENTRAL DO SRC / DIVULGAÇÃO</span>
+    <h1>Destaques da Semana</h1>
+    <img class="hamster" src="img/hamster.90dcb5f777.png" width="152" height="122" alt="">
+  </div>
+</header>
+<main>
+  <p class="intro">Você pode preparar as artes para o WhatsApp pelo celular, sem instalar nada. Preencha os campos ou, se preferir, cole uma lista. Na escala, esta função também pode aparecer como <b>Novidades da Semana</b> em Divulgação.</p>
+  <nav class="segmentado" aria-label="Etapas da divulgação">
+    <a href="#nicks">Nicks</a>
+    <a href="#campos">Preencher</a>
+    <a href="#importar">Importar</a>
+    <a href="#postar">Postar</a>
+  </nav>
+  <section id="nicks">
+    <h2>1. Onde encontrar os nicks</h2>
+    <p>Em <b>Escala</b>, abra sua ordem de Divulgação. Confira o período e o prazo do cartão. Use a semana daquela ordem, mesmo que esteja concluindo uma tarefa atrasada.</p>
+    <p>Compare cada nick com a <a href="https://www.policiarcc.com/h458-ins-listagem-de-membros" target="_blank" rel="noopener noreferrer">listagem dos INS</a>. Quem saiu durante a semana também conta. Se o nome já sumiu da listagem, confirme a saída com a supervisão.</p>
+    <div class="fontes">
+      <article>
+        <h3>Oficialato</h3>
+        <p>Veja os requerimentos do <a href="https://system.policercc.com.br/requerimentos/corpo-oficiais" target="_blank" rel="noopener noreferrer">Corpo de Oficiais</a> e do <a href="https://system.policercc.com.br/requerimentos/corpo-executivo" target="_blank" rel="noopener noreferrer">Corpo Executivo</a>. Busque promoções com status <b>Aprovado</b> e <b>Data da decisão</b> dentro da semana. Confira as páginas seguintes até cobrir o período.</p>
+        <p>Copie o nick em <b>Policial promovido</b> e o novo cargo, depois da seta. Quem escreveu o pedido ou aprovou a promoção pode ser outra pessoa.</p>
+        <div class="exemplo">
+          <b>Exemplo fictício de promoção</b>
+          <dl>
+            <dt>Policial promovido</dt><dd>Lua.Neri</dd>
+            <dt>Promoção</dt><dd>Aspirante a Oficial → Tenente</dd>
+            <dt>Status</dt><dd>Aprovado</dd>
+            <dt>Data da decisão</dt><dd>21 Dez 2026</dd>
+          </dl>
+        </div>
+      </article>
+      <article>
+        <h3>AQOI</h3>
+        <p>Na <a href="https://www.policiarcc.com/privmsg?folder=inbox" target="_blank" rel="noopener noreferrer">caixa de entrada do fórum</a>, procure a MP quinzenal da Procuradoria Militar com o assunto <b>[PMJ/AQOI] Resultado DEFINITIVO</b>. Confira a data e a edição.</p>
+        <figure>
+          <img src="img/destaques-aqoi.80b64ab664.png" width="840" height="85" style="height: auto" alt="Na MP da AQOI, Gabarito fica à esquerda e Resultado, com o ícone de troféu, à direita.">
+          <figcaption>Toque em <b>Resultado</b>, à direita. O Gabarito abre o caderno de questões.</figcaption>
+        </figure>
+        <p>Na tabela do PDF, copie apenas os nicks com resultado <b>Aprovado</b>. Consulte a patente ou o cargo no perfil do System. A nota fica fora da arte.</p>
+        <div class="exemplo">
+          <b>Exemplo fictício do PDF</b>
+          <dl>
+            <dt>Nick</dt><dd>Theo.Rx</dd>
+            <dt>Resultado</dt><dd>Aprovado</dd>
+          </dl>
+        </div>
+      </article>
+      <article>
+        <h3>Medalha de Honra</h3>
+        <p>Em <a href="https://system.policercc.com.br/membros/condecorados" target="_blank" rel="noopener noreferrer">Condecorados</a>, localize a seção <b>Medalha de Honra</b>. Copie o nick de quem recebeu a medalha. O campo <b>Por</b> identifica quem a concedeu.</p>
+        <p>Confira a data da concessão no histórico da honraria e o cargo no perfil. O <b>Término</b> indica até quando vale a medalha. Se a data de entrega estiver em dúvida, consulte a supervisão antes de incluir o nick.</p>
+        <div class="exemplo">
+          <b>Exemplo fictício de cartão</b>
+          <dl>
+            <dt>Condecorado</dt><dd>Exemplo.C</dd>
+            <dt>Término</dt><dd>Não expira</dd>
+            <dt>Por</dt><dd>Exemplo.D</dd>
+          </dl>
+        </div>
+      </article>
+      <article>
+        <h3>Especialização Intermediária (EI)</h3>
+        <p>Em <a href="https://system.policercc.com.br/requerimentos/especializacoes" target="_blank" rel="noopener noreferrer">Especializações</a>, busque progressões aprovadas na semana pela <b>Data da decisão</b>. Confira se a <b>Nova especialização</b> é Intermediária. Ignore licenças e regressos.</p>
+        <p>Use os nicks em <b>Sofrem a ação</b> e confira o cargo de cada um no perfil. A especialização junto ao nome do solicitante é dele.</p>
+        <div class="exemplo">
+          <b>Exemplo fictício de progressão</b>
+          <dl>
+            <dt>Nova especialização</dt><dd>Intermediária</dd>
+            <dt>Sofrem a ação</dt><dd>Exemplo.E</dd>
+            <dt>Status</dt><dd>Aprovado</dd>
+            <dt>Data da decisão</dt><dd>22 Dez 2026</dd>
+          </dl>
+        </div>
+      </article>
+    </div>
+  </section>
+  <section class="etapa" id="campos">
+    <div>
+      <h2>2. Preencha os campos em Arte</h2>
+      <p>Mantenha a Central aberta. Se recarregar ou fechar a página, você perde o rascunho. Revise as sugestões do RH antes de adicionar pessoas. Para cada conquista, preencha os três campos.</p>
+      <ol>
+        <li><b>Nick</b> recebe o nome do Habbo com a pontuação original.</li>
+        <li><b>Cargo</b> recebe a patente ou o cargo na RCC. Para uma promoção, use o cargo novo.</li>
+        <li>Em <b>Tipo de conquista</b>, escolha AQOI, Oficialato, Medalha de Honra ou EI.</li>
+      </ol>
+      <p>Toque em <b>Adicionar pessoa</b> para continuar. Se alguém teve duas conquistas, crie uma entrada para cada uma. Use <b>Remover</b> para apagar repetições.</p>
+    </div>
+    <figure>
+      <img src="img/destaques-campos.a79585725f.png" alt="Passo Arte com os campos de nick e cargo e a seleção da conquista.">
+      <figcaption>Confira os três campos de cada pessoa.</figcaption>
+    </figure>
+  </section>
+  <section class="etapa" id="importar">
+    <div>
+      <h2>3. Se preferir, importe em lote</h2>
+      <p>Em <b>Importar do System ou da AQOI</b>, selecione a conquista e cole apenas os resultados necessários. Deixe de fora conversas, dados de acesso e mensagens pessoais.</p>
+      <ul>
+        <li><b>Oficialato e EI</b> aceitam os requerimentos completos, uma página por vez.</li>
+        <li><b>AQOI</b> aceita o título e a tabela do resultado definitivo. Confirme a edição da semana.</li>
+        <li><b>Honra</b> aceita os cartões completos dos instrutores cuja concessão na semana você já confirmou.</li>
+      </ul>
+      <p>Toque em <b>Adicionar à lista</b>. Revise os nicks e complete os cargos em branco. Se a listagem falhar, confira manualmente quem era dos INS.</p>
+    </div>
+    <figure>
+      <img loading="lazy" src="img/destaques-importar.5fd1f6b918.png" alt="Importação por conquista com área para colar os resultados da semana.">
+      <figcaption>Use uma fonte por vez. A importação é opcional.</figcaption>
+    </figure>
+  </section>
+  <section class="etapa" id="postar">
+    <div>
+      <h2>4. Gere a arte e poste no WhatsApp</h2>
+      <ol>
+        <li>Toque em <b>Abrir no gerador</b>. Confira os dados e toque em <b>Gerar arte</b>.</li>
+        <li>Confira cada boneco, nick, cargo e emblema. Cabem até quatro pessoas por imagem. Use <b>Baixar arte</b> em todas as imagens geradas.</li>
+        <li>Na função, use <b>Copiar descrição</b>. Envie todas as imagens com a descrição nos grupos dos Instrutores no WhatsApp, sem # e sem @.</li>
+        <li>Volte à mesma ordem na escala. Se a tela pedir prova, anexe o comprovante como indicado e conclua a função.</li>
+      </ol>
+      <p>Se não houve conquistas, use a opção de justificar na função.</p>
+    </div>
+    <figure>
+      <img loading="lazy" src="img/destaques-gerador.a2ecd04eba.png" alt="Gerador de Destaques da semana com os dados para revisar antes de gerar a arte.">
+      <figcaption>Confira os dados antes de baixar as imagens.</figcaption>
+    </figure>
+  </section>
+</main>
+<footer><a href="https://www.policiarcc.com/h471-ins-src-central" target="_top">Voltar à Central do SRC</a></footer>
+</body>
+</html>
