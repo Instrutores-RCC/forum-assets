@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SRC: Listagem de Membros</title>
+<link rel="icon" href="https://www.habbo.com.br/habbo-imaging/badge/b09064s05175s43083s5013467bdbe6228f0a9525c9271762ad4ae87.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&amp;display=swap">
+<style>
+/* Layout da listagem dos INS (h458) com os dados e a arte do SRC. Spec 2026-12-23-listagem-src-html.
+   Cores da prévia nova dos INS, de 22/12/2026: painel claro ou escuro, barra do cargo em azul royal, membro ativo
+   em azul marinho e licença em grafite listrado com o boneco colorido. */
+:root{color-scheme:light;--fundo:#f2f5fb;--papel:#fff;--texto:#0b1a3f;--suave:#46577a;--linha:#c3cee2;--destaque:#1d4c93;--passa:#e6ecf6;
+  --cargo:#2559a8;--ativo:#15386b;--ativo-passa:#1d4c93;--ativo-linha:#3e66b3;--ativo-fundo:#0b264b;--claro:#eef3fa;--claro-2:#dce6f5;--grafite:#363e50}
+:root[data-escuro]{color-scheme:dark;--fundo:#060b1f;--papel:#0a1330;--texto:#eef3fa;--suave:#b9c6de;--linha:#15386b;--destaque:#9dbdf2;--passa:#112e5a}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{overflow-x:clip}
+body{font-family:'Poppins',Arial,Helvetica,sans-serif;font-size:13px;color:var(--texto);background:var(--fundo);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--destaque);outline-offset:2px}
+[hidden]{display:none !important}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.quadro{width:100%;max-width:980px;margin:0 auto;border-radius:12px;background:var(--papel);box-shadow:0 0 0 1px var(--linha)}
+.banner{display:block;width:100%;height:auto;aspect-ratio:4/1;object-fit:cover;border-radius:12px 12px 0 0;border-bottom:4px solid var(--ativo-linha)}
+.barra{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 24px;background:var(--papel)}
+.busca{position:relative;flex:1 1 200px;min-width:150px}
+.busca svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--suave);pointer-events:none}
+.busca input,.barra select,.barra button{height:44px;border-radius:6px;border:1px solid #7a8ca9;background-color:var(--papel);color:var(--texto);font-size:14px}
+.busca input{width:100%;padding:0 12px 0 38px}
+.busca input::placeholder{color:var(--suave);opacity:1}
+.barra select{padding:0 8px;font-weight:600;cursor:pointer}
+.barra select option{background:var(--papel);color:var(--texto)}
+.barra button{padding:0 14px;font-weight:700;cursor:pointer}
+.barra button:hover,.barra select:hover{background-color:var(--passa)}
+.so-licenca[aria-pressed="true"],.so-licenca[aria-pressed="true"]:hover{background:#1d4c93;border-color:#1d4c93;color:var(--claro)}
+.barra .tema{display:flex;align-items:center;justify-content:center;flex:none;width:44px;padding:0}
+.tema svg{width:18px;height:18px}
+.tema[aria-pressed="true"] svg:first-child,.tema[aria-pressed="false"] svg:last-child{display:none}
+.conteudo{display:flex;flex-direction:column;gap:12px;padding-bottom:16px}
+.aviso{padding:28px 14px;text-align:center;color:var(--suave);font-size:15px}
+.aviso button{margin-top:12px;min-height:44px;padding:0 18px;border:0;border-radius:6px;background:#1d4c93;color:var(--claro);font-weight:700;cursor:pointer}
+.secao{padding:0 24px 16px}
+.secao-topo{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 -24px;padding:0 24px;background:var(--cargo);color:var(--claro)}
+.secao-topo h2{font-size:16px;font-weight:700;line-height:1.3}
+.total{min-width:24px;padding:2px 6px;border-radius:6px;background:var(--ativo);font-size:13px;font-weight:600;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+.sobre{margin:8px 0 10px;color:var(--suave);font-size:12px;line-height:1.5}
+/* cada membro é um botão: abre os detalhes */
+.membro{position:relative;display:block;width:100%;border:0;background:none;color:var(--claro);text-align:left;cursor:pointer}
+.nome{font-weight:700;overflow-wrap:anywhere}
+.datas{color:var(--claro-2);font-variant-numeric:tabular-nums}
+.marcas{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px}
+.marca{min-width:24px;padding:3px 6px;border-radius:6px;font-size:10px;font-weight:800;line-height:1.3;text-align:center;color:var(--claro);background:var(--ativo-fundo);box-shadow:inset 0 0 0 1px rgba(238,243,250,.3)}
+.marca.licenca{background:#eef3fa;color:#0b1a3f;box-shadow:inset 0 0 0 1px #8996ad}
+.marca.adv{background:#ae2430}
+/* líder e vice-líder */
+.lider{display:flex;flex-direction:column}
+.lideres{display:grid;grid-template-columns:repeat(var(--colunas,1),minmax(0,1fr));gap:12px;margin-top:24px}
+.lider .nome{margin-left:88px;padding:4px 10px;border-radius:8px;border:1px solid var(--ativo-linha);background:#112e5a;font-size:15px;line-height:20px}
+.lider .cartao{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1;min-height:92px;margin-top:9px;padding:8px 10px 8px 88px;border-radius:10px;border:1px solid var(--ativo-linha);background:var(--ativo)}
+.lider .corpo{position:absolute;left:3px;bottom:0;width:80px;height:180px;overflow:hidden;pointer-events:none}
+.lider .corpo img{position:absolute;top:0;left:50%;transform:translateX(-50%);width:160px;max-width:none;image-rendering:pixelated}
+.lider .datas{display:flex;flex-direction:column;align-items:flex-start;gap:5px;flex:1}
+.lider .datas span{display:flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:8px;border:1px solid var(--ativo-linha);background:var(--ativo-fundo);color:var(--claro);font-size:11.5px;font-weight:600;white-space:nowrap}
+.lider .datas svg{width:13px;height:13px}
+.lider .periodo{flex:1 0 100%}
+/* secretário e analista */
+.faixas{display:flex;flex-direction:column;gap:8px}
+.faixa,.linha{display:flex;align-items:center;border-radius:10px;border:1px solid var(--ativo-linha);background:var(--ativo)}
+.faixa{gap:10px;min-height:56px;padding:6px 10px}
+.faixa .nome{font-size:15px}
+/* enche a primeira coluna antes da segunda, como na dos INS */
+.linhas{columns:2;column-gap:12px}
+.linha{gap:8px;min-height:54px;margin-bottom:8px;padding:6px 10px 6px 8px;break-inside:avoid}
+.faixa:hover,.linha:hover,.lider:hover .cartao{background:var(--ativo-passa);border-color:#9dbdf2}
+.linha .nome{font-size:13px}
+.numero{flex:0 0 20px;color:var(--claro-2);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.texto{flex:1;min-width:0}
+.texto .nome,.texto .datas{display:block;line-height:1.35}
+.texto .datas{font-size:12px}
+.cabeca{flex:0 0 38px;width:38px;height:38px;border-radius:50%;overflow:hidden;background:var(--claro-2);display:flex;align-items:center;justify-content:center}
+.cabeca img{display:block;width:76px;max-width:none;image-rendering:pixelated}
+/* de licença: grafite listrado, sem tirar a cor do boneco */
+.de-licenca.faixa,.de-licenca.linha,.de-licenca .cartao,.lider.de-licenca .nome,.de-licenca.faixa:hover,.de-licenca.linha:hover,.lider.de-licenca:hover .cartao{background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 8px,transparent 8px 16px),var(--grafite);border:1px dashed #8996ad}
+.de-licenca .datas span{background:#131c2d;border-color:#8996ad}
+.periodo{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--claro);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+.periodo b{color:#c4dbff;font-weight:600}
+/* licenças e legenda */
+.gavetas{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:10px;margin:0 16px}
+.gavetas details{border-radius:8px;border:1px solid var(--linha);overflow:hidden}
+.gavetas summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;font-size:14px;font-weight:700;list-style:none;cursor:pointer}
+.gavetas summary:hover{background:var(--passa)}
+.gavetas summary:focus-visible{outline-offset:-3px}
+.gavetas summary::-webkit-details-marker{display:none}
+.gavetas summary::after{content:'';width:7px;height:7px;margin-left:auto;border:solid var(--suave);border-width:2px 2px 0 0;transform:rotate(45deg);transition:transform .2s}
+.gavetas details[open] summary::after{transform:rotate(135deg)}
+.gaveta{display:grid;gap:6px;padding:4px 12px 12px;color:var(--suave)}
+.gaveta .item{display:flex;align-items:center;gap:8px;min-height:40px;padding:5px 8px;border-radius:8px;border:1px solid var(--linha);background:var(--fundo)}
+.gaveta .item .marca{flex:0 0 auto}
+.gaveta .nome{color:var(--texto)}
+.gaveta .datas{color:var(--suave)}
+.atalhos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 16px}
+.atalhos a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border-radius:8px;background:#15386b;color:var(--claro);font-weight:700;text-align:center;text-decoration:none}
+.atalhos a:hover{background:#1d4c93}
+.rodape{margin:0 16px;padding:12px 12px 0;border-top:1px solid var(--linha);color:var(--suave);font-size:12px;text-align:center}
+.rodape strong{color:var(--texto)}
+/* detalhes do membro */
+dialog{margin:auto;width:min(480px,calc(100vw - 24px));max-height:88vh;padding:0;border:1px solid var(--linha);border-radius:12px;background:var(--papel);color:var(--texto)}
+dialog::backdrop{background:rgba(6,11,31,.75)}
+.ficha{padding:16px 18px 18px}
+.ficha-topo{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ficha-topo h3{flex:1;min-width:0;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.fechar{flex:0 0 44px;width:44px;height:44px;border:1px solid var(--linha);border-radius:6px;background:var(--papel);font-size:16px;cursor:pointer}
+.fechar:hover{background:var(--passa)}
+.campo{display:flex;gap:12px;padding:10px 12px;margin-bottom:6px;border-radius:8px;background:var(--fundo)}
+.campo dt{flex:0 0 104px;color:var(--suave)}
+.campo dd{flex:1;font-weight:600;overflow-wrap:anywhere}
+@media (max-width:768px){
+body{padding:0}
+.quadro,.banner{border-radius:0}
+.barra{gap:8px;padding:12px}
+.busca{flex-basis:100%}
+.barra select{flex:1 1 0;min-width:0}
+.linhas{columns:1}
+.lideres{grid-template-columns:1fr;gap:22px}
+.secao{padding:0 12px 12px}
+.secao-topo{margin:0 -12px;padding:0 12px}
+.gavetas{grid-template-columns:1fr}
+.gavetas,.atalhos,.rodape{margin-inline:10px}
+}
+@media (max-width:520px){.atalhos{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none !important}}
+</style>
+</head>
+<body>
+<div class="quadro">
+  <h1 hidden>Listagem de Membros do SRC</h1>
+  <img class="banner" src="https://2img.net/i.imgur.com/j1VjgeE.png" alt="Setor de Relações Comunicativas" width="1600" height="400">
+  <div class="barra">
+    <div class="busca">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <input id="busca" type="search" placeholder="Pesquisar nick, data ou departamento" aria-label="Pesquisar membro" autocomplete="off">
+    </div>
+    <select id="cargo" aria-label="Filtrar por cargo"><option value="">Todos os cargos</option></select>
+    <button class="so-licenca" id="soLicenca" type="button" aria-pressed="false">Só de licença</button>
+    <button class="tema" id="tema" type="button" aria-label="Tema escuro" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+    </button>
+  </div>
+  <main class="conteudo">
+    <div class="aviso" id="aviso" role="status">Carregando a listagem...</div>
+    <div class="lista" id="lista" hidden></div>
+    <div class="gavetas" id="gavetas" hidden></div>
+    <nav class="atalhos" aria-label="Atalhos do SRC">
+      <a href="https://www.policiarcc.com/h471-ins-src-central" target="_blank" rel="noopener">Central do SRC</a>
+      <a href="https://www.policiarcc.com/t37353-src-requerimentos-de-membros" target="_blank" rel="noopener">Requerimentos</a>
+      <a href="https://www.policiarcc.com/h356-quadro-de-advertencias" target="_blank" rel="noopener">Advertências</a>
+    </nav>
+    <footer class="rodape"><strong>SRC</strong> | Layout da listagem dos INS, por <strong>???JUKA</strong></footer>
+  </main>
+</div>
+<dialog id="ficha" aria-labelledby="fichaNome"></dialog>
+<script>
+/* Só lê: quem muda a listagem é a planilha ou a Central (Mais > Membros), e o endereço abaixo já devolve o que mudou.
+   Tudo entra por textContent, nunca por innerHTML: o editor do fórum decodifica as entidades do script ao salvar, e uma
+   função de escape escrita aqui deixaria de escapar.
+   A Central ainda lê a h337 (lerListagemSRC, js/listagens-aniversarios.js), e esta página segue o mesmo texto: título do cargo no singular, nick
+   numa linha, data na linha de baixo e a sigla do departamento depois. Mudou isso, mude lá junto. */
+/* A página é pública e não guarda o endereço da planilha: ele vem depois do # no iframe do post (ferramentas/monta_listagem.py). */
+var IMPLANTACAO = location.hash.slice(1);
+var API_URL = /^[\w-]{20,200}$/.test(IMPLANTACAO) ? 'https://script.google.com/macros/s/' + IMPLANTACAO + '/exec' : '';
+var CARGOS = [
+  { id: 'lider', nome: 'Líder', limite: ['lider'], sobre: 'Responsável pela gestão do setor.', tipo: 'lider' },
+  { id: 'vice-lider', nome: 'Vice-Líder', limite: ['vice-lider'], sobre: 'Auxilia na gestão do setor.', tipo: 'lider' },
+  { id: 'secretario', nome: 'Secretário', limite: ['secretario'], sobre: 'Supervisiona os analistas e os departamentos.', tipo: 'faixa' },
+  { id: 'analista', nome: 'Analista', limite: ['analista', 'analistas'], sobre: 'Produz e publica o conteúdo do setor.', tipo: 'linha' }
+];
+var DEPTOS = { DC: 'Comunicação', DD: 'Design', DE: 'Eventos', DJ: 'Jornalismo' };
+var ATUALIZA_MS = 60000;
+var membros = [], limites = {}, ultima = '', soLicenca = false;
+
+function semAcento(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+/* Linha vazia ou de cargo desconhecido na planilha vem no mesmo pacote e fica de fora. Pura. */
+function lerMembros(json) {
+  return ((json && json.membros) || []).map(function (m) {
+    return {
+      nick: String(m.nick == null ? '' : m.nick).trim(), cargo: semAcento(m.cargo), entrada: m.entrada || '', promocao: m.promocao || '',
+      licenca: m.licenca === true, inicio: m.inicioLic || '', fim: m.fimLic || '', adv: m.adv === true,
+      deptos: Object.keys(DEPTOS).filter(function (d) { return m[d] === true; })
+    };
+  }).filter(function (m) { return m.nick && CARGOS.some(function (c) { return c.id === m.cargo; }); });
+}
+/* "03/06" com o limite na planilha, "03" sem ele. Pura. */
+function textoDoTotal(quantos, cargo, doServidor) {
+  var dois = function (n) { return String(n).padStart(2, '0'); }, achado = 0;
+  Object.keys(doServidor || {}).forEach(function (k) { if (cargo.limite.indexOf(semAcento(k)) >= 0) achado = Number(doServidor[k]) || 0; });
+  return dois(quantos) + (achado > 0 ? '/' + dois(achado) : '');
+}
+/* termo já sem acento. Pura. */
+function passa(m, termo, cargo, licenca) {
+  if (cargo && m.cargo !== cargo) return false;
+  if (licenca && !m.licenca) return false;
+  var tudo = [m.nick, m.entrada, m.promocao, m.licenca ? 'licenca' : '', m.adv ? 'adv advertencia' : '']
+    .concat(m.deptos.map(function (d) { return d + ' ' + DEPTOS[d]; })).join(' ');
+  return !termo || semAcento(tudo).indexOf(termo) >= 0;
+}
+
+function el(tag, classe, filhos) {
+  var n = document.createElement(tag);
+  if (classe) n.className = classe;
+  [].concat(filhos == null ? [] : filhos).forEach(function (f) { if (f) n.append(f); });
+  return n;
+}
+function icone(caminho) {
+  var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', caminho); s.append(p);
+  return s;
+}
+function avatar(nick, inteiro) {
+  var i = el('img');
+  i.alt = ''; i.loading = 'lazy';
+  i.src = 'https://www.habbo.com.br/habbo-imaging/avatarimage?user=' + encodeURIComponent(nick) +
+    '&direction=2&head_direction=3&gesture=sml' + (inteiro ? '&size=l' : '&headonly=1&size=m');
+  return i;
+}
+function marca(sigla, dica, classe) { var s = el('span', 'marca ' + (classe || ''), sigla); s.title = dica; return s; }
+function marcas(m) {
+  var l = m.deptos.map(function (d) { return marca(d, DEPTOS[d]); });
+  if (m.licenca) l.push(marca('L', 'De licença', 'licenca'));
+  if (m.adv) l.push(marca('ADV', 'Com advertência', 'adv'));
+  return l.length ? el('span', 'marcas', l) : null;
+}
+function periodoDaLicenca(m) { return m.inicio && m.fim ? m.inicio + ' a ' + m.fim : 'Sem data'; }
+function periodo(m) {
+  if (!m.licenca || !(m.inicio || m.fim)) return null;
+  return el('span', 'periodo', [m.inicio && el('span', '', [el('b', '', 'Início'), ' ' + m.inicio]), m.fim && el('span', '', [el('b', '', 'Fim'), ' ' + m.fim])]);
+}
+
+function cartao(m, tipo, n) {
+  var b;
+  if (tipo === 'lider') {
+    b = el('button', 'membro lider', [
+      el('span', 'nome', m.nick),
+      el('span', 'cartao', [
+        el('span', 'corpo', avatar(m.nick, true)),
+        el('span', 'datas', [
+          m.entrada && el('span', '', [icone('M4 12h11M11 6l6 6-6 6M20 4v16'), m.entrada]),
+          m.promocao && el('span', '', [icone('M12 19V5M7 10l5-5 5 5M5 21h14'), m.promocao])
+        ]),
+        marcas(m), periodo(m)
+      ])
+    ]);
+  } else {
+    b = el('button', 'membro ' + tipo, [
+      tipo === 'linha' && el('span', 'numero', String(n).padStart(2, '0')),
+      el('span', 'cabeca', avatar(m.nick)),
+      el('span', 'texto', [el('span', 'nome', m.nick), el('span', 'datas', m.entrada + (m.promocao ? ' \u2192 ' + m.promocao : '')), periodo(m)]),
+      marcas(m)
+    ]);
+  }
+  b.type = 'button';
+  if (m.licenca) b.classList.add('de-licenca');
+  b.addEventListener('click', function () { abrirFicha(m); });
+  return b;
+}
+
+function abrirFicha(m) {
+  var campos = [
+    ['Cargo', CARGOS.filter(function (c) { return c.id === m.cargo; })[0].nome],
+    ['Entrada', m.entrada || 'Não informada'],
+    m.promocao && ['Promoção', m.promocao],
+    ['Departamento', m.deptos.map(function (d) { return DEPTOS[d]; }).join(', ') || 'Nenhum'],
+    ['Licença', m.licenca ? periodoDaLicenca(m) : 'Não está de licença'],
+    m.adv && ['Advertência', 'Tem advertência ativa']
+  ].filter(Boolean);
+  var titulo = el('h3', '', m.nick), fechar = el('button', 'fechar', '\u2715'), d = document.getElementById('ficha');
+  titulo.id = 'fichaNome';
+  fechar.type = 'button'; fechar.setAttribute('aria-label', 'Fechar');
+  fechar.addEventListener('click', function () { d.close(); });
+  d.replaceChildren(el('div', 'ficha', [
+    el('div', 'ficha-topo', [el('span', 'cabeca', avatar(m.nick)), titulo, fechar]),
+    el('dl', '', campos.map(function (c) { return el('div', 'campo', [el('dt', '', c[0]), el('dd', '', c[1])]); }))
+  ]));
+  d.showModal();
+}
+
+function desenhar() {
+  var caixa = document.getElementById('lista'), termo = semAcento(document.getElementById('busca').value), cargo = document.getElementById('cargo').value;
+  var secoes = CARGOS.map(function (c) {
+    var todos = membros.filter(function (m) { return m.cargo === c.id; });
+    var lista = todos.filter(function (m) { return passa(m, termo, cargo, soLicenca); });
+    if (!lista.length) return null;
+    var grupo = el('div', { lider: 'lideres', faixa: 'faixas', linha: 'linhas' }[c.tipo], lista.map(function (m) { return cartao(m, c.tipo, todos.indexOf(m) + 1); }));
+    if (c.tipo === 'lider') grupo.style.setProperty('--colunas', Math.min(lista.length, 3));
+    return el('section', 'secao', [
+      el('div', 'secao-topo', [el('h2', '', c.nome), el('span', 'total', textoDoTotal(todos.length, c, limites))]),
+      el('p', 'sobre', c.sobre), grupo
+    ]);
+  }).filter(Boolean);
+  caixa.replaceChildren.apply(caixa, secoes);
+  caixa.hidden = !secoes.length;
+  avisar(secoes.length ? '' : 'Nenhum membro com esses filtros.');
+}
+
+function gaveta(titulo, itens, aberta) {
+  var d = el('details', '', [el('summary', '', titulo), el('div', 'gaveta', itens)]);
+  d.open = aberta;
+  return d;
+}
+function desenharGavetas() {
+  var caixa = document.getElementById('gavetas'), abertas = [].map.call(caixa.children, function (d) { return d.open; });
+  var licencas = membros.filter(function (m) { return m.licenca; }).map(function (m) {
+    return el('div', 'item', [el('span', 'cabeca', avatar(m.nick)), el('span', 'texto', [el('span', 'nome', m.nick), el('span', 'datas', periodoDaLicenca(m))])]);
+  });
+  var legenda = Object.keys(DEPTOS).map(function (d) { return el('div', 'item', [marca(d, DEPTOS[d]), 'Departamento de ' + DEPTOS[d]]); });
+  legenda.push(el('div', 'item', [marca('L', 'De licença', 'licenca'), 'Membro de licença']), el('div', 'item', [marca('ADV', 'Com advertência', 'adv'), 'Membro com advertência']));
+  /* Os dois títulos fecham a leitura da Central: ficam exatamente "Licenças" e "Legenda". */
+  caixa.replaceChildren(gaveta('Licenças', licencas.length ? licencas : ['Ninguém de licença.'], !!abertas[0]), gaveta('Legenda', legenda, !!abertas[1]));
+  caixa.hidden = false;
+}
+
+function avisar(texto, tentar) {
+  var a = document.getElementById('aviso'), b = tentar ? el('button', '', 'Tentar de novo') : null;
+  if (b) { b.type = 'button'; b.addEventListener('click', carregar); }
+  a.replaceChildren.apply(a, [texto ? el('div', '', texto) : null, b].filter(Boolean));
+  a.hidden = !texto;
+}
+function carregar() {
+  if (!API_URL) return avisar('Abra a listagem pelo tópico do SRC no fórum.');
+  if (!membros.length) avisar('Carregando a listagem...');
+  return fetch(API_URL).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (json) {
+    var lidos = lerMembros(json), agora = JSON.stringify(json);
+    if (!lidos.length) throw new Error('listagem vazia');
+    if (agora === ultima) return;
+    ultima = agora; membros = lidos; limites = json.limites || {};
+    desenhar(); desenharGavetas();
+  }).catch(function (e) {
+    console.warn('listagem do SRC: ' + e.message);
+    /* Com a lista já na tela, uma falha não apaga nada: a próxima volta tenta de novo. */
+    if (!membros.length) avisar('Não consegui abrir a listagem agora.', true);
+  });
+}
+
+CARGOS.forEach(function (c) { var o = el('option', '', c.nome); o.value = c.id; document.getElementById('cargo').append(o); });
+document.getElementById('busca').addEventListener('input', desenhar);
+document.getElementById('cargo').addEventListener('change', desenhar);
+document.getElementById('soLicenca').addEventListener('click', function () { soLicenca = !soLicenca; this.setAttribute('aria-pressed', String(soLicenca)); desenhar(); });
+document.getElementById('ficha').addEventListener('click', function (e) { if (e.target === this) this.close(); });
+document.getElementById('tema').addEventListener('click', function () { this.setAttribute('aria-pressed', String(document.documentElement.toggleAttribute('data-escuro'))); });
+setInterval(function () { if (!document.hidden) carregar(); }, ATUALIZA_MS);
+carregar();
+</script>
+</body>
+</html>
