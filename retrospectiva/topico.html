@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrospectiva 2026 dos Instrutores</title>
+<style>body{margin:0;background:#060b1f;color:#eef3fa;font:16px/1.5 system-ui,sans-serif;padding:16px}a{color:#9dbdf2}</style>
+</head>
+<body>
+<p id="aviso">Carregando...</p>
+<script>
+fetch('atual.json', { cache: 'no-store' })
+  .then(function (r) { return r.json(); })
+  .then(function (a) { location.replace(a.topico + location.hash); })
+  .catch(function () { document.getElementById('aviso').textContent = 'A prévia não abriu. Use o link acima dela no tópico.'; });
+</script>
+</body>
+</html>
