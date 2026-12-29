@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>[DA] Listagem de membros</title>
+<style>body{margin:0;background:#1a3b7d;color:#f3f7fd;font:16px/1.5 system-ui,sans-serif;padding:16px}</style>
+</head>
+<body>
+<p id="aviso">Carregando a listagem...</p>
+<script>
+// o identificador da planilha vem depois do # e precisa seguir para a versão atual
+fetch('atual.json', { cache: 'no-store' })
+  .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(function (a) { location.replace(a.listagem + location.hash); })
+  .catch(function () { document.getElementById('aviso').textContent = 'A listagem está fora do ar. Tente de novo em alguns minutos.'; });
+</script>
+</body>
+</html>
